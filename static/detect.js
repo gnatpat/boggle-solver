@@ -4,7 +4,24 @@
 // 2. fitGrid:  find the 4x4 or 5x5 grid that the most blobs sit on.
 // 3. straightenBoard: warp the image so that the grid is square again.
 
-const THRESHOLDS = [70, 90, 110, 130, 150, 170, 190, 210];
+const THRESHOLDS = [90, 110, 130, 150, 170, 190, 210];
+
+// Divide each pixel by the brightest thing near it, so that dice in shadow come out as bright as the rest.
+// Changes the image in place. reach is how far away "near" is, in pixels.
+function evenOutLight(image, reach) {
+    // The light changes slowly across the image, so a small copy is good enough and much faster
+    const SHRINK = 8;
+    const size = Math.round(reach / SHRINK) | 1; // must be odd
+    const kernel = cv.Mat.ones(size, size, cv.CV_8U);
+    const light = new cv.Mat();
+    cv.resize(image, light, new cv.Size(Math.round(image.cols / SHRINK), Math.round(image.rows / SHRINK)), 0, 0, cv.INTER_AREA);
+    cv.dilate(light, light, kernel);
+    cv.GaussianBlur(light, light, new cv.Size(size, size), 0);
+    cv.resize(light, light, new cv.Size(image.cols, image.rows));
+    cv.divide(image, light, image, 255);
+    kernel.delete();
+    light.delete();
+}
 
 // Returns [{x, y, size, corners, score}] for everything in src (an RGBA cv.Mat) that looks like a die.
 function findDice(src) {
@@ -18,6 +35,7 @@ function findDice(src) {
     cv.min(whiteness, b, whiteness);
 
     const shortSide = Math.min(src.cols, src.rows);
+    evenOutLight(whiteness, shortSide * 0.16);
     const minSize = shortSide * 0.04;
     const maxSize = shortSide * 0.25;
     const kernelSize = Math.max(3, Math.round(shortSide / 120));
@@ -27,7 +45,7 @@ function findDice(src) {
     const hierarchy = new cv.Mat();
     const blobs = [];
 
-    // No single threshold suits a whole unevenly lit board, so try several and keep the best blobs.
+    // No single threshold suits every die, so try several and keep the best blobs.
     for (const threshold of THRESHOLDS) {
         cv.threshold(whiteness, thresh, threshold, 255, cv.THRESH_BINARY);
         cv.morphologyEx(thresh, thresh, cv.MORPH_OPEN, kernel); // separate dice that just touch
