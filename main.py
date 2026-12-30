@@ -98,17 +98,17 @@ async def upload_images(request: Request):
     board_id = uuid.uuid4().hex
     for cube_id, pair in pairs.items():
         new_id = f"{board_id}_{cube_id}"
-        if not pair.raw or not pair.processed:
+        if not pair.raw:
             continue
         raw_filename = f"{new_id}_raw.png"
         processed_filename = f"{new_id}_processed.png"
         # write images to upload dir
         raw_contents = await pair.raw.read()
-        processed_contents = await pair.processed.read()
         with open(IMAGE_DIR / raw_filename, "wb") as f:
             f.write(raw_contents)
-        with open(IMAGE_DIR / processed_filename, "wb") as f:
-            f.write(processed_contents)
+        if pair.processed:
+            with open(IMAGE_DIR / processed_filename, "wb") as f:
+                f.write(await pair.processed.read())
 
 
 @app.get("/refresh")
@@ -160,7 +160,8 @@ async def label_image(image_id: str, label: str, background_tasks: BackgroundTas
         # delete the images
         raw_path, processed_path = get_image_filepaths(image_id)
         os.remove('.' + raw_path)
-        os.remove('.' + processed_path)
+        if os.path.exists('.' + processed_path):
+            os.remove('.' + processed_path)
         if image_id in app.state.labels:
             del app.state.labels[image_id]
         refresh_files(app)

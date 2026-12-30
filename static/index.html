@@ -12,10 +12,9 @@
                 <p style="text-align: left;"><b>Boggle Solver</b> lets you find words on a Boggle board using your device's camera. It runs completely in your browser; no images are sent to a server.</p>
                 <ol style="text-align: left;">
                     <li>Click "Start Camera" and allow camera access</li>
-                    <li>Hold your phone or webcam over a Boggle or Big Boggle board</li>
-                    <li>Select the correct board size from the dropdown</li>
-                    <li>Take a picture; the letters will be recognized automatically</li>
-                    <li>If any letters are incorrect, tap them to edit</li>
+                    <li>Point your phone or webcam at a Boggle or Big Boggle board. You don't need to line it up</li>
+                    <li>The letters fill in as they are recognized. If any stay yellow, tilt your phone to move the glare off them</li>
+                    <li>Once every letter is found, the camera stops by itself. If any letters are incorrect, tap them to edit</li>
                     <li>Click "Find Words" to see all possible words on the board</li>
                     <li>Tap any word to see its position on the board</li>
                 </ol>
@@ -38,7 +37,8 @@
             <div class="controls">
                 <!-- choose between boggle (4x4) and big boggle (5x5)-->
                 <button id="start-camera">Start Camera</button>
-                <select id="boggle-size" disabled="true">
+                <select id="boggle-size">
+                    <option value="">Any size</option>
                     <option value="4">Boggle (4x4)</option>
                     <option value="5">Big Boggle (5x5)</option>
                 </select>
@@ -47,8 +47,10 @@
             <div class="video-container">
                 <video class="video-preview" autoplay muted playsinline webkit-playsinline></video>
                 <canvas class="snapshot-canvas" style="display: none;"></canvas>
-                <svg id="overlay" display="none"> </svg>
+                <canvas id="overlay" style="display: none;"></canvas>
             </div>
+            <div id="scan-status"></div>
+            <button id="use-this" style="display: none;">Use this</button>
             <div id="boggle-board-container">
                 <div id="boggle-board"></div>
                 <canvas id="path-canvas"></canvas>
@@ -101,16 +103,13 @@
                 </div>
             </div>
         </div>
-        <details id="debug-info" style="display: none;">
-            <summary>Debug Info</summary>
-        </details>
-        <button id="capture-ocr" style="display: none;">
-            <img id="capture-ocr-icon" src="camera.svg" alt="Capture" />
-        </button>
     </body>
     <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pako@2.0.4/dist/pako.min.js"></script>
     <script async src="https://docs.opencv.org/4.x/opencv.js"></script>
+    <script src="detect.js"></script>
+    <script src="reader.js"></script>
+    <script src="votes.js"></script>
     <script src="script.js"></script>
     <template id="word-length-section">
         <h2 class="word-length"></h2>

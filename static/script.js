@@ -1,5 +1,7 @@
 const constraints = { "video": { "facingMode": "environment" } }
-const GLYPH_SIZE = 32;
+const SHORT_SIDE = 480;   // shrink camera frames to this before looking for the board
+const CELL_SIZE = 84;     // pixels per die in the straightened board
+const HINT_AFTER = 2000;  // ms of looking at a board before pointing out the dice that aren't settled
 const DEBUG = false;
 const DATA_COLLECTION = false;
 let predictions = [];
@@ -10,232 +12,190 @@ let spellingOptions = [];
 let sizeOptions = [];
 let loadedTries = {};
 
-function getMargin() {
-    const size = getSelectedSize();
-    const sizeDiff = 5 - size;
-    return Math.min(0.125 + 0.025 * (sizeDiff * sizeDiff), 0.4);
-}
+let stream = null;
+let votes = null;
+let scanId = 0;              // goes up each time a scan starts or stops, so that old ones know to give up
+let boardFirstSeen = null;
+let boardLastSeen = null;
+let lastFrame = null;        // the latest camera frame, and where the board was in it
+let lastGrid = null;
 
 async function startCamera() {
-    const userMedia = navigator.mediaDevices.getUserMedia(constraints);
-    userMedia.then(stream => {
-        const video = document.querySelector('.video-preview');
-        video.style.display = "block";
-        video.srcObject = stream;
-        setupOverlay();
-        document.querySelector('#boggle-size').disabled = false;
-    }).catch(err => {
-        console.error("Error accessing camera: ", err);
-    });
+    const id = ++scanId;
     document.querySelector('#start-camera').disabled = true;
-    document.querySelector('#capture-ocr').style.display = "block";
     document.querySelector('.snapshot-canvas').style.display = "none";
-    document.querySelector('#debug-info').innerHTML = '';
     document.querySelector('#boggle-board').innerHTML = '';
+    document.querySelector('#boggle-board').style.display = "none";
     document.querySelector('#results').innerHTML = '';
     document.querySelector('#post-board-controls').style.display = "none";
     document.querySelector('#solve-button-container').style.display = "none";
-    document.querySelector('#boggle-board').style.display = "none";
     clearHighlightedWord();
     boardSolved = false;
     predictions = [];
-}
+    votes = null;
+    boardFirstSeen = null;
+    boardLastSeen = null;
 
-function getSelectedSize() {
-    const boggleSizeSelect = document.querySelector('#boggle-size');
-    // convert to int
-    return parseInt(boggleSizeSelect.value);
-}
-
-async function setupOverlay() {
-    const selectedSize = getSelectedSize();
-    const overlay = document.querySelector('#overlay');
-    makeGrid(overlay, selectedSize);
-    const margin = getMargin();
-    overlay.style.display = "block";
-    overlay.style.width = `${(1 - 2 * margin) * 100}%`;
-    overlay.style.height = `${(1 - 2 * margin) * 100}%`;
-    overlay.style.position = "absolute";
-    overlay.style.top = `${margin * 100}%`;
-    overlay.style.left = `${margin * 100}%`;
-    overlay.style.pointerEvents = "none";
-}
-
-function makeGrid(svg, n, color = "green", strokeWidth = 1) {
-    svg.innerHTML = ""; // clear previous
-
-    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    rect.setAttribute("x", 0);
-    rect.setAttribute("y", 0);
-    rect.setAttribute("width", "100%");
-    rect.setAttribute("height", "100%");
-    rect.setAttribute("fill", "none");
-    rect.setAttribute("stroke", color);
-    rect.setAttribute("stroke-width", strokeWidth * 2);
-    rect.setAttribute("shape-rendering", "crispEdges");
-
-    svg.appendChild(rect);
-
-    // draw vertical lines
-    for (let i = 0; i <= n; i++) {
-        const x = (i / n) * 100;
-        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-        line.setAttribute("x1", `${x}%`);
-        line.setAttribute("y1", "0%");
-        line.setAttribute("x2", `${x}%`);
-        line.setAttribute("y2", "100%");
-        line.setAttribute("stroke", color);
-        line.setAttribute("stroke-width", strokeWidth);
-        svg.appendChild(line);
+    try {
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (err) {
+        console.error("Error accessing camera: ", err);
+        setScanStatus("Couldn't open the camera. Check that this page is allowed to use it.");
+        document.querySelector('#start-camera').disabled = false;
+        return;
     }
-
-    // draw horizontal lines
-    for (let i = 0; i <= n; i++) {
-        const y = (i / n) * 100;
-        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-        line.setAttribute("x1", "0%");
-        line.setAttribute("y1", `${y}%`);
-        line.setAttribute("x2", "100%");
-        line.setAttribute("y2", `${y}%`);
-        line.setAttribute("stroke", color);
-        line.setAttribute("stroke-width", strokeWidth);
-        svg.appendChild(line);
-    }
-}
-
-
-function addDebugData(sectionDiv, sectionCanvas, data) {
-    sectionDiv.appendChild(sectionCanvas);
-    const sectionSize = sectionCanvas.width;
-    const contours = data.contours;
-    const threshData = data.thresh;
-    // Show thresh
-    const threshCanvas = document.createElement('canvas');
-    threshCanvas.width = sectionSize;
-    threshCanvas.height = sectionSize;
-    cv.imshow(threshCanvas, threshData);
-    sectionDiv.appendChild(threshCanvas);
-
-    // Show contours
-    const contoursCanvas = document.createElement('canvas');
-    contoursCanvas.width = sectionSize;
-    contoursCanvas.height = sectionSize;
-    sectionDiv.appendChild(contoursCanvas);
-    // draw contours
-    let dst = cv.Mat.zeros(threshData.size(), cv.CV_8UC3);
-    for (let i = 0; i < contours.size(); ++i) {
-        let color = new cv.Scalar(Math.round(Math.random() * 255), Math.round(Math.random() * 255),
-            Math.round(Math.random() * 255));
-        cv.drawContours(dst, contours, i, color, 1, cv.LINE_8);
-    }
-    cv.imshow(contoursCanvas, dst);
-
-    if (data.maxContour) {
-        // show max contour
-        const maxContourCanvas = document.createElement('canvas');
-        maxContourCanvas.width = sectionSize;
-        maxContourCanvas.height = sectionSize;
-        sectionDiv.appendChild(maxContourCanvas);
-        // draw max contour
-        let maxDst = cv.Mat.zeros(threshData.size(), cv.CV_8UC3);
-        let maxContour = data.maxContour;
-        let singleContourVector = new cv.MatVector();
-        singleContourVector.push_back(maxContour);
-        cv.drawContours(maxDst, singleContourVector, 0, new cv.Scalar(255, 0, 0), 1, cv.LINE_8);
-        cv.imshow(maxContourCanvas, maxDst);
-    }
-    if (data.glyph) {
-        const glyphCanvas = document.createElement('canvas');
-        glyphCanvas.width = sectionSize;
-        glyphCanvas.height = sectionSize;
-        sectionDiv.appendChild(glyphCanvas);
-        cv.imshow(glyphCanvas, data.glyph);
-    }
-}
-async function captureOCR() {
     const video = document.querySelector('.video-preview');
-    const canvas = document.querySelector('.snapshot-canvas');
-    const ctx = canvas.getContext('2d');
-    const size = Math.min(video.videoWidth, video.videoHeight);
-    const sx = (video.videoWidth - size) / 2;
-    const sy = (video.videoHeight - size) / 2;
-    canvas.width = size;
-    canvas.height = size;
-    ctx.drawImage(video, sx, sy, size, size, 0, 0, canvas.width, canvas.height);
+    video.style.display = "block";
+    video.srcObject = stream;
+    document.querySelector('#overlay').style.display = "block";
+    setScanStatus('Loading...');
+    scanLoop(id);
+}
 
-    // First, split the image into 16 section (4 * 4 grid)
-    const margin = getMargin() * size;
-    const mainImageSize = size - 2 * margin;
-    const gridSize = getSelectedSize();
-    const sectionSize = mainImageSize / gridSize;
-    const sectionData = [];
-    for (let y = 0; y < gridSize; y++) {
-        for (let x = 0; x < gridSize; x++) {
-            const section = ctx.getImageData(x * sectionSize + margin, y * sectionSize + margin, sectionSize, sectionSize);
-            // Preview each section in a canvas added to the page
-            const sectionCanvas = document.createElement('canvas');
-            sectionCanvas.width = sectionSize;
-            sectionCanvas.height = sectionSize;
-            const sectionCtx = sectionCanvas.getContext('2d');
-            sectionCtx.putImageData(section, 0, 0);
-            let data;
-            try {
-                data = preprocessDie(sectionCanvas);
-            } catch (error) {
-                console.error("Error processing section:", error);
-            }
-            if (data && DEBUG) {
-                const sectionDiv = document.createElement('div');
-                sectionDiv.classList.add('section');
-                document.querySelector('#debug-info').appendChild(sectionDiv);
-                addDebugData(sectionDiv, sectionCanvas, data);
-            }
-            if (data && data.glyph) {
-                const glyphCanvas = document.createElement('canvas');
-                glyphCanvas.width = sectionSize;
-                glyphCanvas.height = sectionSize;
-                cv.imshow(glyphCanvas, data.glyph);
+function setScanStatus(text) {
+    document.querySelector('#scan-status').textContent = text;
+}
 
-                if (DATA_COLLECTION && data && data.glyph) {
-                    sectionData.push({ processed: glyphCanvas, raw: sectionCanvas });
-                }
-                if (!inferenceSession) {
-                    // wait for model to load for up to 5 seconds
-                    const start = Date.now();
-                    while (!inferenceSession && (Date.now() - start) < 5000) {
-                        await new Promise(resolve => setTimeout(resolve, 100));
-                    }
-                    if (!inferenceSession) {
-                        console.error("Model not loaded in time");
-                        predictions.push(null);
-                        continue;
-                    }
-                }
-                predictions.push(await predictLetter(glyphCanvas));
-            } else {
-                predictions.push(null);
-            }
+function nextFrame() {
+    return new Promise(resolve => requestAnimationFrame(resolve));
+}
+
+async function scanLoop(id) {
+    const video = document.querySelector('.video-preview');
+    const frame = document.createElement('canvas');
+    while (id === scanId) {
+        await nextFrame();
+        if (id !== scanId || !video.videoWidth || !window.cv || !cv.Mat || !inferenceSession) continue;
+        try {
+            await scanFrame(id, video, frame);
+        } catch (error) {
+            console.error("Error scanning frame:", error);
         }
     }
-    if (DATA_COLLECTION && sectionData.length > 0) {
-        sendImagePairs(sectionData);
+}
+
+// Look at one frame of the video: find the board, read it, and add it to the votes
+async function scanFrame(id, video, frame) {
+    const scale = SHORT_SIDE / Math.min(video.videoWidth, video.videoHeight);
+    frame.width = Math.round(video.videoWidth * scale);
+    frame.height = Math.round(video.videoHeight * scale);
+    const ctx = frame.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(video, 0, 0, frame.width, frame.height);
+
+    const src = cv.imread(frame);
+    let grid = null;
+    let board = null;
+    try {
+        grid = fitGrid(findDice(src), getChosenSize());
+        if (grid) board = straightenBoard(src, grid, CELL_SIZE);
+    } finally {
+        src.delete();
     }
-    //disable video
-    video.pause();
+    lastFrame = frame;
+    lastGrid = grid;
+    drawOutline(document.querySelector('#overlay'), frame, grid);
+    if (!grid) {
+        if (!boardLastSeen || performance.now() - boardLastSeen > 1000) {
+            setScanStatus('Point the camera at the board');
+        }
+        return;
+    }
+
+    try {
+        const readings = await readBoard(board, grid.n);
+        if (id !== scanId) return; // stopped while we were reading
+        const before = votes;
+        votes = addReadings(votes, grid.n, readings);
+        boardLastSeen = performance.now();
+        if (votes !== before) boardFirstSeen = boardLastSeen;
+        showVotes();
+        if (isFinished(votes)) {
+            if (DATA_COLLECTION) sendDice(board, grid.n);
+            finishScan();
+        }
+    } finally {
+        board.delete();
+    }
+}
+
+function drawOutline(canvas, frame, grid) {
+    canvas.width = frame.width;
+    canvas.height = frame.height;
+    if (!grid) return;
+    const { n, transform } = grid;
+    const ctx = canvas.getContext('2d');
+    ctx.strokeStyle = '#2ecc71';
+    ctx.lineWidth = 5;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    [[0, 0], [n, 0], [n, n], [0, n]].forEach(([col, row]) => {
+        const { x, y } = gridToImage(transform, col, row);
+        ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+    ctx.stroke();
+}
+
+// Show the letters so far on the board below the camera
+function showVotes() {
+    if (predictions.length !== votes.dice.length) {
+        predictions = votes.dice.map(() => null);
+        renderBoard();
+    }
+    document.querySelector('#boggle-board').classList.add('scanning');
+    document.querySelector('#use-this').style.display = "inline-block";
+    const waiting = performance.now() - boardFirstSeen > HINT_AFTER;
+    const tiles = document.querySelectorAll('.boggle-tile');
+    let settledCount = 0;
+    votes.dice.forEach((die, i) => {
+        const settled = settledLetter(die);
+        if (settled) settledCount++;
+        setTileText(tiles[i], bestGuess(die), i % votes.n, Math.floor(i / votes.n), votes.n);
+        tiles[i].querySelector('.tile-text').classList.toggle('highlight', Boolean(settled));
+        tiles[i].classList.toggle('unsure', !settled && waiting);
+    });
+    if (waiting && settledCount < votes.dice.length) {
+        setScanStatus('Tilt the phone a little, so the light moves off the yellow letters');
+    } else {
+        setScanStatus(`Reading... ${settledCount} of ${votes.dice.length}`);
+    }
+}
+
+function stopCamera() {
+    scanId++;
+    const video = document.querySelector('.video-preview');
     video.srcObject = null;
-    console.log(predictions);
+    video.style.display = "none";
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    stream = null;
+    document.querySelector('#overlay').style.display = "none";
+    document.querySelector('#use-this').style.display = "none";
     document.querySelector('#start-camera').disabled = false;
-    document.querySelector('#capture-ocr').style.display = "none";
-    document.querySelector('.snapshot-canvas').style.display = "block";
-    document.querySelector('.video-preview').style.display = "none";
-    document.querySelector('#boggle-size').disabled = true;
+}
+
+// Stop the camera and move on to the board
+function finishScan() {
+    if (!votes) return;
+    stopCamera();
+    const snapshot = document.querySelector('.snapshot-canvas');
+    drawOutline(snapshot, lastFrame, lastGrid);
+    const ctx = snapshot.getContext('2d');
+    ctx.globalCompositeOperation = 'destination-over'; // put the picture behind the outline
+    ctx.drawImage(lastFrame, 0, 0);
+    snapshot.style.display = "block";
+
+    const board = document.querySelector('#boggle-board');
+    board.classList.remove('scanning');
+    const unsure = votes.dice.filter(die => !settledLetter(die)).length;
+    document.querySelectorAll('.boggle-tile').forEach((tile, i) => {
+        tile.querySelector('.tile-text').classList.add('highlight');
+        tile.classList.toggle('unsure', !settledLetter(votes.dice[i]));
+    });
+    setScanStatus(unsure ? 'Check the yellow letters, and tap any that are wrong' : '');
+
     document.querySelector('#post-board-controls').style.display = "block";
     document.querySelector('#solve-button-container').style.display = "block";
-    document.querySelector('#solve-button').disabled = false;
-
-
-    renderBoard();
-    solveButton = document.querySelector('#solve-button');
+    const solveButton = document.querySelector('#solve-button');
     setSolveButtonState();
     solveButton.onclick = async () => {
         if (!getCurrentTrie()) {
@@ -245,10 +205,17 @@ async function captureOCR() {
         solveButton.disabled = true;
         solveBoard();
         document.querySelector('#solve-button-container').style.display = "none";
-    }
-    //scroll to board
-    const board = document.querySelector('#boggle-board');
+    };
     board.scrollIntoView({ behavior: "smooth", block: "start", inline: "nearest" });
+}
+
+// 4, 5, or null to work it out from the picture
+function getChosenSize() {
+    return parseInt(document.querySelector('#boggle-size').value) || null;
+}
+
+function getBoardSize() {
+    return Math.sqrt(predictions.length);
 }
 
 function setSolveButtonState() {
@@ -261,194 +228,22 @@ function setSolveButtonState() {
     }
 }
 
-function indexToLetter(index) {
-    // A-Z, then An, Er, He, In, Th
-    // If index is Qu, return Qu
-    if (index == 16 /* Q */) {
-        return 'Qu';
-    } else if (index >= 0 && index < 26) {
-        return String.fromCharCode(65 + index);
-    } else if (index === 26) {
-        return 'An';
-    } else if (index === 27) {
-        return 'Er';
-    } else if (index === 28) {
-        return 'He';
-    } else if (index === 29) {
-        return 'In';
-    } else if (index === 30) {
-        return 'Th';
-    }
-}
-
-async function predictLetter(canvas) {
-    if (!inferenceSession) {
-        console.error("Model not loaded");
-        return;
-    }
-    const ctx = canvas.getContext('2d');
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const data = imageData.data; // still RGBA, but R=G=B for grayscale
-
-    // Convert to Float32Array, one channel, shape [1,1,32,32]
-    const inputArray = new Float32Array(canvas.width * canvas.height);
-    for (let i = 0; i < canvas.width * canvas.height; i++) {
-        inputArray[i] = data[i * 4] / 255.0; // R channel only (G=B same)
-    }
-
-    // Wrap as ONNX tensor
-    const inputTensor = new ort.Tensor('float32', inputArray, [1, 1, 32, 32]);
-
-    const feeds = { input: inputTensor };
-    const results = await inferenceSession.run(feeds);
-    console.log(results);
-    const outputArray = results.output.data;
-
-    // 5. Find predicted letter
-    const predictedIndex = outputArray.indexOf(Math.max(...outputArray));
-    const predictedLetter = indexToLetter(predictedIndex);
-
-    console.log("Predicted letter:", predictedLetter);
-    return predictedLetter;
-}
-
 const canvasToBlob = canvas =>
     new Promise(resolve => canvas.toBlob(resolve, "image/png"));
 
-async function sendImagePairs(imagePairs) {
+// Send a photo of each die to the labelling server in main.py
+async function sendDice(board, n) {
+    const canvas = document.createElement('canvas');
+    cv.imshow(canvas, board);
     const formData = new FormData();
-
-    await Promise.all(
-        imagePairs.map(async (pair, index) => {
-            const rawBlob = await canvasToBlob(pair.raw);
-            const processedBlob = await canvasToBlob(pair.processed);
-
-            formData.append(`cube${index}_raw`, rawBlob, `cube${index}_raw.png`);
-            formData.append(`cube${index}_processed`, processedBlob, `cube${index}_processed.png`);
-        })
-    );
-
-    const response = await fetch("/upload-images", {
-        method: "POST",
-        body: formData,
-    });
-
-    const data = await response.json();
-    console.log(data);
-}
-
-
-
-function preprocessDie(srcImg) {
-    // Convert HTMLImage/canvas → cv.Mat
-    let src = cv.imread(srcImg);
-    let gray = new cv.Mat();
-    let thresh = new cv.Mat();
-    let contours = new cv.MatVector();
-    let hierarchy = new cv.Mat();
-    const MARGIN = 0.2;
-
-    // 1. Grayscale
-    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY, 0);
-
-    cv.threshold(
-        gray,   // input
-        thresh,      // output
-        0,           // ignored when using OTSU
-        255,         // max value
-        cv.THRESH_BINARY_INV + cv.THRESH_OTSU
-    );
-
-    let kernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(2, 2));
-    cv.morphologyEx(thresh, thresh, cv.MORPH_OPEN, kernel);
-
-    // 4. Find contours
-    cv.findContours(
-        thresh,
-        contours,
-        hierarchy,
-        cv.RETR_LIST,
-        cv.CHAIN_APPROX_SIMPLE
-    );
-
-    // Pick largest contour (likely the letter)
-    let maxArea = 0;
-    let maxContour = null;
-    for (let i = 0; i < contours.size(); i++) {
-        const cnt = contours.get(i);
-        const rect = cv.boundingRect(cnt);
-        if (rect.width >= (1 - MARGIN * 2) * src.cols || rect.height >= (1 - MARGIN * 2) * src.rows) {
-            continue;
-        }
-        const area = cv.contourArea(cnt);
-        if (area > maxArea) {
-            maxArea = area;
-            maxContour = cnt;
-        }
+    for (let i = 0; i < n * n; i++) {
+        const die = document.createElement('canvas');
+        die.width = CELL_SIZE;
+        die.height = CELL_SIZE;
+        die.getContext('2d').drawImage(canvas, -(i % n) * CELL_SIZE, -Math.floor(i / n) * CELL_SIZE);
+        formData.append(`cube${i}_raw`, await canvasToBlob(die), `cube${i}_raw.png`);
     }
-
-    if (!maxContour) {
-        // Cleanup
-        return { thresh: thresh, contours: contours, maxContour: null, glyph: null };
-    }
-
-    //return {thresh: thresh, contours: contours, maxContour: maxContour};
-
-    // Make square bounding box around maxContour, padding
-    const rect = cv.boundingRect(maxContour);
-    const size = Math.min(Math.max(rect.width, rect.height) * 1.5, thresh.cols);
-    let x = Math.max(rect.x + rect.width / 2 - size / 2, 0);
-    let y = Math.max(rect.y + rect.height / 2 - size / 2, 0);
-    if (x + size > thresh.cols) {
-        x = thresh.cols - size;
-    }
-    if (y + size > thresh.rows) {
-        y = thresh.rows - size;
-    }
-    const roi = thresh.roi(new cv.Rect(x, y, size, size));
-
-
-    // Resize to GLYPH_SIZE
-
-    let mask = new cv.Mat.zeros(roi.rows + 2, roi.cols + 2, cv.CV_8UC1);
-    let corners = [
-        { x: 0, y: 0 },
-        { x: roi.cols - 1, y: 0 },
-        { x: 0, y: roi.rows - 1 },
-        { x: roi.cols - 1, y: roi.rows - 1 }
-    ];
-
-    let newVal = new cv.Scalar(0);
-    let loDiff = new cv.Scalar(50);
-    let upDiff = new cv.Scalar(50);
-    let flags = 4 | (255 << 8); // 4-connectivity
-
-    corners.forEach(pt => {
-        let pixelValue = roi.ucharAt(pt.y, pt.x);
-        if (pixelValue !== 0) {
-            console.log(roi);
-            cv.floodFill(roi, mask, new cv.Point(pt.x, pt.y), newVal, new cv.Rect(), loDiff, upDiff, flags);
-        }
-    });
-
-    let glyph = new cv.Mat();
-    cv.resize(roi, glyph, new cv.Size(GLYPH_SIZE, GLYPH_SIZE), 0, 0, cv.INTER_AREA);
-    // Cleanup
-    src.delete(); gray.delete();
-    roi.delete();
-
-    return { thresh: thresh, contours: contours, maxContour: maxContour, glyph: glyph };
-
-}
-
-let inferenceSession = null;
-
-async function loadModel() {
-    inferenceSession = await ort.InferenceSession.create("boggle_cnn.onnx");
-}
-
-function updateOverlay() {
-    setupOverlay();
+    await fetch("/upload-images", { method: "POST", body: formData });
 }
 
 function setTileText(tile, text, x, y, boardSize) {
@@ -459,8 +254,7 @@ function setTileText(tile, text, x, y, boardSize) {
 }
 
 function renderBoard() {
-    console.log("Rendering board with predictions:", predictions);
-    const gridSize = getSelectedSize();
+    const gridSize = getBoardSize();
     const board = document.querySelector('#boggle-board');
     board.innerHTML = ''; // Clear previous content
     board.style.display = "grid";
@@ -485,6 +279,7 @@ function renderBoard() {
             tileText.textContent = '';
             const keyboardLetterClick = (letter) => {
                 setTileText(tile, letter, x, y, gridSize);
+                tile.classList.remove('unsure');
                 if (boardSolved) {
                     document.querySelector('#results').innerHTML = '';
                     solveBoard();
@@ -701,7 +496,7 @@ function hidePathCanvas() {
 }
 
 function solveBoard() {
-    const gridSize = getSelectedSize();
+    const gridSize = getBoardSize();
     if (predictions.length !== gridSize * gridSize) {
         console.error("Predictions length does not match grid size");
         return;
@@ -1138,8 +933,7 @@ document.addEventListener('visibilitychange', visibilityChange);
 window.onload = async function () {
     equalizeKeyWidths();
     document.querySelector('#start-camera').onclick = startCamera;
-    document.querySelector('#capture-ocr').onclick = captureOCR;
-    document.querySelector('#boggle-size').onchange = updateOverlay;
+    document.querySelector('#use-this').onclick = finishScan;
     document.querySelector('#clear-path').onclick = clearHighlightedWord;
     document.querySelector('#start-timer').onclick = function() {
         startTimer();
@@ -1157,17 +951,9 @@ window.onload = async function () {
             // clear cache and hard reload
             location.reload(true);
         };
-        const boggleSizeSelect = document.querySelector('#boggle-size');
-        // add 1x1, 2x2 and 3x3 options
-        [1, 2, 3].forEach(size => {
-            const option = document.createElement('option');
-            option.value = size;
-            option.textContent = `${size} x ${size}`;
-            boggleSizeSelect.appendChild(option);
-        });
     }
     resetTimer();
-    await loadModel();
+    await loadReader();
     await loadTrieMetadata();
     await loadInitialTrie();
 }

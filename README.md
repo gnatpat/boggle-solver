@@ -19,19 +19,19 @@ No front end framework - just vanilla HTML/CSS/JS.
 
 At a high level, the app does the following:
 
-1. Takes an image of a Boggle board as input - a grid is overlaid on the image to help the user align it properly
-2. The image is split into individual dice
-3. Each die is pre-processed using OpenCV
-4. The pre-processed images are passed through a CNN to recognize the letters on the dice
+1. Finds the board in each frame from the camera, at any angle, using OpenCV (`static/detect.js`)
+2. Straightens the board, as if the picture had been taken from directly above
+3. Passes a photo of each die through a CNN to recognize the letters (`static/reader.js`)
+4. Combines the readings from several frames, ignoring any it isn't sure of, until every letter is settled (`static/votes.js`)
 5. The detected letters are shown to the user for confirmation
 6. The letters are passed to a word search algorithm that finds all valid words on the board
 7. The found words are displayed to the user, sorted by length and score
 8. The user can tap on words to see their paths on the board
 
 ### Letter Recognition Model
-The letter recognition model is a small, custom CNN trained on a dataset of Boggle dice images. The dataset was created by taking photos of Boggle boards, splitting the images into individual dice, and labeling the letters on each die.
+The letter recognition model is a small, custom CNN trained on a dataset of Boggle dice images. The dataset was created by taking photos of Boggle boards, splitting the images into individual dice, and labeling the letters on each die. Fake glare is added during training, because light reflecting off the ink can turn the letters gold or white.
 
-The model was trained using PyTorch and then converted to ONNX format for use in the web app with OnnxRuntime. The model achieves around 95% accuracy on a validation set.
+The model was trained using PyTorch and then converted to ONNX format for use in the web app with OnnxRuntime. It reads 99.6% of dice correctly, on boards left out of the training.
 
 ## Local Development
 
@@ -51,7 +51,7 @@ And navigate to `http://localhost:8000/` to see the app.
 
 In order to run, the app requires:
 1. A trained letter recognition model in ONNX format, named `boggle_cnn.onnx` in the `static/` directory. You can:
-    - train your own using the code in `train_model.py` (see the Training section below) - contact me (find my email on e.g. my website) if you want the dataset used to train
+    - train your own using the code in `model.py` (see the Training section below) - contact me (find my email on e.g. my website) if you want the dataset used to train
     - download the model [here](http://natpat.net/boggle/boggle_cnn.onnx)
 2. At least one trie file in `static/tries/`, along with a metadata file
     - these can be generated using the code in `make_word_lsit.py` and `generate_tries.py` - this also assumes you have a copy of [SCOWL](http://wordlist.aspell.net/) downloaded
@@ -60,16 +60,23 @@ In order to run, the app requires:
 ### Training the Model
 
 To train the letter recognition model, you will need:
- - a folder containing images of individual Boggle dice, pre-processed and named `<image_id>_processed.png` (e.g. `0001_processed.png`), at `images/`
+ - a folder containing images of individual Boggle dice, named `<image_id>_raw.png` (e.g. `0001_raw.png`), at `images/`
  - a `labels.json` file mapping image ids to their corresponding letters, e.g. `{"0001": "A", "0002": "B", ...}`
 
 You can then run
 
 ```bash
-uv run model.py
+uv run model.py          # check how well it does on boards left out of the training
+uv run model.py --final  # train on everything
 ```
 
-to train the model. The trained model will be saved as `boggle_cnn.onnx`.
+The trained model will be saved as `boggle_cnn.onnx`. Copy it to `static/` to use it in the app.
+
+### Tests
+
+```bash
+node --test tests/*.test.js
+```
 
 ### Collecting Training Data
 
@@ -81,7 +88,7 @@ To run the server, use:
 uv run fastapi dev main.py --port 8000
 ```
 
-In `static/script.js`, set `DATA_COLLECTION` to `true` to enable data collection mode. This will store the raw and processed images of each die, along with a unique id, in the `images/` folder.
+In `static/script.js`, set `DATA_COLLECTION` to `true` to enable data collection mode. This will store a photo of each die, along with a unique id, in the `images/` folder whenever a board has been read.
 
 To label the collected data, navigate to `http://localhost:8000/static/labeller.html` on the running server. This page will show each collected image and allow you to enter the corresponding letter. The labels will be saved in `labels.json`.
 
