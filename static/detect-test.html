@@ -8,6 +8,7 @@
         <link rel="stylesheet" href="style.css" />
         <style>
             canvas { max-width: 100%; }
+            #video { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
             #status { font-family: monospace; }
         </style>
     </head>
@@ -17,6 +18,7 @@
             <p>Yellow: things that look like dice. Green: the board.</p>
             <div class="controls">
                 <button id="start">Start Camera</button>
+                <button id="save" disabled>Save Photo</button>
                 <select id="size">
                     <option value="">Auto</option>
                     <option value="4">4x4</option>
@@ -29,7 +31,8 @@
             <p>What the letter reader would see:</p>
             <canvas id="board"></canvas>
         </div>
-        <video id="video" autoplay muted playsinline style="display: none;"></video>
+        <!-- Not display: none, because browsers then stop updating the picture -->
+        <video id="video" autoplay muted playsinline></video>
         <script async src="https://docs.opencv.org/4.x/opencv.js"></script>
         <script src="detect.js"></script>
         <script src="detect-test.js"></script>

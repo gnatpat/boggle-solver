@@ -64,10 +64,29 @@ document.querySelector('#start').onclick = async () => {
     try {
         video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
         document.querySelector('#start').disabled = true;
+        document.querySelector('#save').disabled = false;
         processFrame();
     } catch (err) {
         statusText.textContent = `Couldn't start the camera: ${err.message}`;
     }
+};
+
+// Save the plain camera frame, without the outlines, so it can be run through the detector again later
+document.querySelector('#save').onclick = () => {
+    if (!video.srcObject || !video.videoWidth) return;
+    const frame = document.createElement('canvas');
+    frame.width = video.videoWidth;
+    frame.height = video.videoHeight;
+    frame.getContext('2d').drawImage(video, 0, 0);
+    const grid = processImage(frame, frame.width, frame.height);
+    const result = grid ? `${grid.n}x${grid.n}-found-${grid.found}` : 'no-board';
+    frame.toBlob(blob => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `boggle-${result}-${Date.now()}.png`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    }, 'image/png');
 };
 
 document.querySelector('#photo').onchange = async event => {
@@ -77,6 +96,7 @@ document.querySelector('#photo').onchange = async event => {
         video.srcObject.getTracks().forEach(track => track.stop());
         video.srcObject = null;
         document.querySelector('#start').disabled = false;
+        document.querySelector('#save').disabled = true;
     }
     const image = await createImageBitmap(file);
     processImage(image, image.width, image.height);
