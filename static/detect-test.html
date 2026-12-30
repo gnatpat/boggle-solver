@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html>
+    <!-- Throwaway page for trying out detect.js on a live camera. Not linked from the app. -->
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Dice detection test</title>
+        <link rel="stylesheet" href="style.css" />
+        <style>
+            canvas { max-width: 100%; }
+            #status { font-family: monospace; }
+        </style>
+    </head>
+    <body>
+        <div id="root">
+            <h1>Dice detection test</h1>
+            <p>Yellow: things that look like dice. Green: the board.</p>
+            <div class="controls">
+                <button id="start">Start Camera</button>
+                <select id="size">
+                    <option value="">Auto</option>
+                    <option value="4">4x4</option>
+                    <option value="5">5x5</option>
+                </select>
+                <input id="photo" type="file" accept="image/*" />
+            </div>
+            <p id="status">Loading OpenCV...</p>
+            <canvas id="view"></canvas>
+            <p>What the letter reader would see:</p>
+            <canvas id="board"></canvas>
+        </div>
+        <video id="video" autoplay muted playsinline style="display: none;"></video>
+        <script async src="https://docs.opencv.org/4.x/opencv.js"></script>
+        <script src="detect.js"></script>
+        <script src="detect-test.js"></script>
+    </body>
+</html>
