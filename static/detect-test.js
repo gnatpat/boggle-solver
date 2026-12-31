@@ -23,8 +23,7 @@ function processImage(image, width, height) {
 
     const started = performance.now();
     const src = cv.imread(view);
-    const dice = findDice(src);
-    const grid = fitGrid(dice, parseInt(document.querySelector('#size').value) || null);
+    const grid = findBoard(src, parseInt(document.querySelector('#size').value) || null);
     const time = Math.round(performance.now() - started);
 
     if (grid) {
@@ -35,7 +34,6 @@ function processImage(image, width, height) {
     src.delete();
 
     ctx.lineWidth = 2;
-    dice.forEach(die => drawShape(ctx, die.corners, 'yellow'));
     if (grid) {
         const { n, transform } = grid;
         for (let i = 0; i <= n; i++) {

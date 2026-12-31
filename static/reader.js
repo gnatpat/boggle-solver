@@ -6,7 +6,8 @@ const LETTERS = [...'ABCDEFGHIJKLMNOP', 'Qu', ...'RSTUVWXYZ', 'An', 'Er', 'He', 
 let inferenceSession = null;
 
 async function loadReader() {
-    inferenceSession = await ort.InferenceSession.create('boggle_cnn.onnx');
+    const response = await fetch('boggle_cnn.onnx', { cache: 'no-cache' }); // ask whether it has changed
+    inferenceSession = await ort.InferenceSession.create(await response.arrayBuffer());
 }
 
 // board is an RGBA cv.Mat of n x n dice. Returns [{letter, confidence}], row by row.

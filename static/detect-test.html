@@ -15,7 +15,7 @@
     <body>
         <div id="root">
             <h1>Dice detection test</h1>
-            <p>Yellow: things that look like dice. Green: the board.</p>
+            <p>Green: the board.</p>
             <div class="controls">
                 <button id="start">Start Camera</button>
                 <button id="save" disabled>Save Photo</button>
@@ -34,7 +34,7 @@
         <!-- Not display: none, because browsers then stop updating the picture -->
         <video id="video" autoplay muted playsinline></video>
         <script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.12.0-release.1/dist/opencv.js"></script>
-        <script src="detect.js"></script>
-        <script src="detect-test.js"></script>
+        <script src="detect.js?v=2"></script>
+        <script src="detect-test.js?v=2"></script>
     </body>
 </html>

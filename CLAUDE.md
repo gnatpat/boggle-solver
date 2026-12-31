@@ -11,6 +11,8 @@ as a static site — no server process.
   the training images and the SCOWL word lists, which are not in git) and are
   committed as built artifacts. A clone must be deployable as-is, so if you
   regenerate them, commit them.
+- When you change a script or stylesheet in `static/`, raise its `?v=` number in
+  `static/index.html`. Otherwise phones keep using their old copy with the new page.
 - `npd dev` serves the site locally.
 - Please do not add a second deploy mechanism (Dockerfile, deploy script, CI
   deploy step) without asking.

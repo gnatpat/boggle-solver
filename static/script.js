@@ -2,6 +2,8 @@ const constraints = { "video": { "facingMode": "environment" } }
 const SHORT_SIDE = 480;   // shrink camera frames to this before looking for the board
 const CELL_SIZE = 84;     // pixels per die in the straightened board
 const HINT_AFTER = 2000;  // ms of looking at a board before pointing out the dice that aren't settled
+const CAMERA_WAIT = 3000;  // ms to wait for a picture before opening the camera again
+const CAMERA_ATTEMPTS = 3;
 const DATA_COLLECTION = false;
 let predictions = [];
 let boardSolved = false;
@@ -35,20 +37,54 @@ async function startCamera() {
     boardFirstSeen = null;
     boardLastSeen = null;
 
+    setScanStatus('Opening the camera...');
+    let problem = null;
     try {
-        stream = await navigator.mediaDevices.getUserMedia(constraints);
+        if (!await openCamera(id)) problem = "The camera isn't sending a picture. Try again, or close other apps that use it.";
     } catch (err) {
         console.error("Error accessing camera: ", err);
-        setScanStatus("Couldn't open the camera. Check that this page is allowed to use it.");
-        document.querySelector('#start-camera').disabled = false;
+        problem = "Couldn't open the camera. Check that this page is allowed to use it.";
+    }
+    if (id !== scanId) return; // stopped while it was opening
+    if (problem) {
+        stopCamera();
+        setScanStatus(problem);
         return;
     }
-    const video = document.querySelector('.video-preview');
-    video.style.display = "block";
-    video.srcObject = stream;
-    document.querySelector('#overlay').style.display = "block";
     setScanStatus('Loading...');
     scanLoop(id);
+}
+
+// Phones sometimes open the camera without ever sending a picture, e.g. if it was only just in use.
+// Closing it and opening it again can fix that. Returns whether there's a picture.
+async function openCamera(id) {
+    const video = document.querySelector('.video-preview');
+    for (let attempt = 0; attempt < CAMERA_ATTEMPTS && id === scanId; attempt++) {
+        const newStream = await navigator.mediaDevices.getUserMedia(constraints);
+        if (id !== scanId) {
+            newStream.getTracks().forEach(track => track.stop());
+            return false;
+        }
+        stream = newStream;
+        video.style.display = "block";
+        document.querySelector('#overlay').style.display = "block";
+        video.srcObject = stream;
+        video.play().catch(err => console.error("Error playing video: ", err));
+        const started = performance.now();
+        while (id === scanId && performance.now() - started < CAMERA_WAIT) {
+            if (video.videoWidth) return true;
+            await sleep(50);
+        }
+        closeStream();
+        await sleep(300);
+    }
+    return false;
+}
+
+function closeStream() {
+    document.querySelector('.video-preview').srcObject = null;
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    stream = null;
 }
 
 function setScanStatus(text) {
@@ -85,7 +121,7 @@ async function scanFrame(id, video, frame) {
     let grid = null;
     let board = null;
     try {
-        grid = fitGrid(findDice(src), getChosenSize());
+        grid = findBoard(src, getChosenSize());
         if (grid) board = straightenBoard(src, grid, CELL_SIZE);
     } finally {
         src.delete();
@@ -162,11 +198,8 @@ function showVotes() {
 
 function stopCamera() {
     scanId++;
-    const video = document.querySelector('.video-preview');
-    video.srcObject = null;
-    video.style.display = "none";
-    if (stream) stream.getTracks().forEach(track => track.stop());
-    stream = null;
+    closeStream();
+    document.querySelector('.video-preview').style.display = "none";
     document.querySelector('#overlay').style.display = "none";
     document.querySelector('#use-this').style.display = "none";
     document.querySelector('#start-camera').disabled = false;
@@ -316,7 +349,7 @@ function renderBoard() {
 }
 
 async function fetchAndDecompressJSON(url) {
-    const response = await fetch(url);
+    const response = await fetch(url, { cache: 'no-cache' }); // ask whether it has changed
     if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
     }
@@ -830,7 +863,7 @@ const SIZE_OPTION_LABELS = [
 async function loadTrieMetadata() {
     let metadata;
     try {
-        const response = await fetch('tries/metadata.json');
+        const response = await fetch('tries/metadata.json', { cache: 'no-cache' });
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
@@ -922,6 +955,7 @@ function getCurrentTrie() {
 window.addEventListener('resize', equalizeKeyWidths);
 equalizeKeyWidths();
 document.addEventListener('visibilitychange', visibilityChange);
+window.addEventListener('pagehide', () => { if (stream) stopCamera(); }); // so that it's free after a refresh
 
 window.onload = async function () {
     equalizeKeyWidths();
