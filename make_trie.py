@@ -107,16 +107,16 @@ def make_trie(output_dir: str, name: str):
     write_to_gzipped_file(bytearray(json_repr, 'utf-8'), output_path)
 
 def main():
-    os.makedirs('tries', exist_ok=True)
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
     # Generate tries for all word lists in the wordlists directory
     for filename in os.listdir(WORDLIST_PATH):
         if filename.endswith('.txt'):
             print(f"Generating trie for {filename}...")
-            make_trie('tries', filename)
+            make_trie(OUTPUT_DIR, filename)
             print(f"Trie for {filename} generated.")
-    # copy metadata.json to tries directory
+    # copy metadata.json to the output directory
     if os.path.isfile(os.path.join(WORDLIST_PATH, 'metadata.json')):
-        shutil.copyfile(os.path.join(WORDLIST_PATH, 'metadata.json'), os.path.join('tries', 'metadata.json'))
+        shutil.copyfile(os.path.join(WORDLIST_PATH, 'metadata.json'), os.path.join(OUTPUT_DIR, 'metadata.json'))
 
 
 if __name__ == "__main__":

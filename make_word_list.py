@@ -26,7 +26,7 @@ def make_scowl_word_list(output_dir, size, spelling, min_length=3, max_length=25
     """
     Include: 
      - base word list (e.g. english-words.{val}) - where val <= size
-     - spelling variant (e.g. english-{spelling}.{val}) - where val <= size
+     - spelling variant (e.g. {spelling}-words.{val}) - where val <= size
     - if include_variants is True, include variant files (e.g. variant_[0-9]-words.{val}, {spelling}-variant_[0-9]-words.{val})
     """
 
@@ -46,7 +46,7 @@ def make_scowl_word_list(output_dir, size, spelling, min_length=3, max_length=25
         base_file = os.path.join(scowl_dir, f'english-words.{val}')
         add_words_from_file(base_file)
 
-        spelling_file = os.path.join(scowl_dir, f'english-{spelling}.{val}')
+        spelling_file = os.path.join(scowl_dir, f'{spelling}-words.{val}')
         add_words_from_file(spelling_file)
 
         if include_variants:
