@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { findPeaks, walkGrid, bestWindow } = require('../static/detect.js');
+const { findPeaks, walkGrid, bestWindow, findGrid, isPartOfBigger } = require('../static/detect.js');
 
 // A map with a round bump at each point
 function makeMap(width, height, points) {
@@ -17,7 +17,7 @@ function makeMap(width, height, points) {
 function makeDice(cols, rows) {
     const dice = [];
     for (let row = 0; row < rows; row++) {
-        for (let col = 0; col < cols; col++) dice.push({ x: col * 20 + row * 4, y: row * 14 - col * 2, size: 16 });
+        for (let col = 0; col < cols; col++) dice.push({ x: col * 20 + row * 4, y: row * 14 - col * 2 });
     }
     return dice;
 }
@@ -48,4 +48,24 @@ test('walks from one die to all of a slanted 4x4 board', () => {
     assert.strictEqual(cells.length, 16);
     assert.strictEqual(bestWindow(cells, 4).length, 16);
     assert.strictEqual(bestWindow(cells, 5), null);
+});
+
+test('finds the grid from a low angle, where the rows look much closer together than the columns', () => {
+    // Where the dice were in a real photo
+    const dice = [
+        [169, 190], [217, 193], [262, 194], [309, 197], [161, 214], [214, 217], [265, 218], [317, 218],
+        [154, 238], [206, 241], [265, 242], [322, 245], [145, 269], [202, 270], [265, 273], [325, 274],
+    ].map(([x, y]) => ({ x, y }));
+    const window = bestWindow(findGrid(dice), 4);
+    assert.strictEqual(window.length, 16);
+    window.forEach(({ col, row, die }) => assert.strictEqual(dice.indexOf(die), row * 4 + col));
+});
+
+test('tells a missing row of a bigger board from stray marks', () => {
+    const board = makeDice(4, 4).map((die, i) => ({ col: i % 4, row: Math.floor(i / 4), die }));
+    const extra = (col, row) => ({ col, row, die: {} });
+    assert.ok(!isPartOfBigger(board, board));
+    assert.ok(!isPartOfBigger([...board, extra(4, 0), extra(1, 4)], board));
+    assert.ok(!isPartOfBigger([...board, extra(0, 4), extra(1, 4)], board));
+    assert.ok(isPartOfBigger([...board, extra(0, 4), extra(1, 4), extra(3, 4)], board));
 });

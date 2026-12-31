@@ -5,6 +5,7 @@
 // 3. straightenBoard: warp the image so that the grid is square again, using OpenCV.
 
 const DIE_SURE = 0.3; // how sure the network has to be that something is a die. fitGrid ignores strays.
+const NEAREST = 10;   // how many of the nearest dice to try as neighbours
 
 let finderSession = null;
 
@@ -20,7 +21,7 @@ async function findBoard(src, n = null) {
     return fitGrid(await findDice(src), n);
 }
 
-// Returns [{x, y, size}] for the top of each die in src, an RGBA cv.Mat
+// Returns [{x, y}] for the top of each die in src, an RGBA cv.Mat
 async function findDice(src) {
     // The network works on half-size images, and needs sides that divide by 16
     const width = Math.round(src.cols / 32) * 16;
@@ -40,15 +41,8 @@ async function findDice(src) {
     const scaleX = src.cols / (width / 2);
     const scaleY = src.rows / (height / 2);
     const { output } = await finderSession.run({ input: new ort.Tensor('float32', input, [1, 3, height, width]) });
-    const dice = findPeaks(output.data, width / 2, height / 2)
+    return findPeaks(output.data, width / 2, height / 2)
         .map(({ x, y }) => ({ x: x * scaleX, y: y * scaleY }));
-
-    // fitGrid needs to know roughly how big each die is. The gap to the second nearest is a good guess.
-    for (const die of dice) {
-        const gaps = dice.filter(other => other !== die).map(other => distance(die, other)).sort((a, b) => a - b);
-        die.size = (gaps[1] || gaps[0] || 0) * 0.8;
-    }
-    return dice;
 }
 
 // Returns [{x, y}] for each place in the map that's higher than everything next to it
@@ -153,18 +147,17 @@ function bestWindow(cells, n) {
     return best;
 }
 
-// Returns {n, found, transform} or null, like findBoard
-function fitGrid(dice, n = null) {
+// Try every likely pair of steps from every die, and return the cells of the best grid, like walkGrid
+function findGrid(dice) {
     let best = [];
     let bestScore = 0;
     for (const start of dice) {
-        const similar = dice.filter(d => d.size > start.size * 0.6 && d.size < start.size * 1.7);
-        const steps = similar
-            .map(d => ({ x: d.x - start.x, y: d.y - start.y }))
-            .filter(step => {
-                const length = Math.hypot(step.x, step.y);
-                return length > start.size * 0.5 && length < start.size * 2.2;
-            });
+        // From a low angle, the gaps going away from you look much shorter than the ones across. So a neighbour
+        // can be further off than several dice that aren't neighbours, but it's always one of the nearest few.
+        const steps = [...dice]
+            .sort((a, b) => distance(a, start) - distance(b, start))
+            .slice(1, NEAREST + 1)
+            .map(d => ({ x: d.x - start.x, y: d.y - start.y }));
         for (const right of steps) {
             // Only steps pointing roughly right, so the board comes out the way up it was seen
             if (right.x <= 0 || Math.abs(right.y) > right.x * 1.01) continue;
@@ -172,7 +165,7 @@ function fitGrid(dice, n = null) {
                 // A tilted camera changes the angle between right and down, but down is always clockwise of right
                 const turn = (right.x * down.y - right.y * down.x) / Math.hypot(right.x, right.y) / Math.hypot(down.x, down.y);
                 if (turn < 0.5) continue;
-                const cells = walkGrid(similar, start, right, down);
+                const cells = walkGrid(dice, start, right, down);
                 if (cells.length < 10) continue;
                 // Steps that go diagonally reach just as many dice, but they don't make a square
                 const inSquare = Math.max(...[5, 4].map(size => (bestWindow(cells, size) || []).length));
@@ -184,12 +177,25 @@ function fitGrid(dice, n = null) {
             }
         }
     }
+    return best;
+}
 
+// Three or more left over in one line are probably another row, so this is really a bigger board. Better to say
+// nothing than be wrong. One or two can be stray marks that happen to line up.
+function isPartOfBigger(cells, inside) {
+    const used = new Set(inside.map(c => c.die));
+    const extra = cells.filter(c => !used.has(c.die));
+    return ['col', 'row'].some(line =>
+        extra.some(a => extra.filter(b => b[line] === a[line]).length >= 3));
+}
+
+// Returns {n, found, transform} or null, like findBoard
+function fitGrid(dice, n = null) {
+    const best = findGrid(dice);
     for (const size of n ? [n] : [5, 4]) {
         const cells = bestWindow(best, size);
         if (!cells || cells.length < size * size * 0.65) continue;
-        // Lots of dice left over means this is really a bigger board. Better to say nothing than be wrong.
-        if (best.length - cells.length >= 2) continue;
+        if (isPartOfBigger(best, cells)) continue;
         const transform = findTransform(cells.map(c => ({ col: c.col, row: c.row, x: c.die.x, y: c.die.y })));
         if (transform) return { n: size, found: cells.length, transform };
     }
@@ -237,5 +243,5 @@ function straightenBoard(src, grid, cellSize) {
 
 // So that the tests can use this from Node
 if (typeof module !== 'undefined') {
-    module.exports = { findPeaks, walkGrid, bestWindow };
+    module.exports = { findPeaks, walkGrid, bestWindow, findGrid, isPartOfBigger };
 }
