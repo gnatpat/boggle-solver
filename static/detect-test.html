@@ -28,14 +28,16 @@
             </div>
             <p id="status">Loading OpenCV...</p>
             <canvas id="view"></canvas>
-            <p>What the letter reader would see:</p>
+            <p>What the letter reader sees, what it says, and how sure it is. The app ignores the yellow ones (under 80%).</p>
             <canvas id="board"></canvas>
         </div>
         <!-- Not display: none, because browsers then stop updating the picture -->
         <video id="video" autoplay muted playsinline></video>
         <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort.min.js"></script>
         <script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.12.0-release.1/dist/opencv.js"></script>
-        <script src="detect.js?v=4"></script>
-        <script src="detect-test.js?v=4"></script>
+        <script src="detect.js?v=5"></script>
+        <script src="reader.js?v=5"></script>
+        <script src="votes.js?v=5"></script>
+        <script src="detect-test.js?v=5"></script>
     </body>
 </html>

@@ -25,6 +25,15 @@ The letter model has only seen two sets: orange Boggle, and Big Boggle with crea
 - If it struggles, mix dice drawn in other fonts into the training in `model.py`. Keep the new model only if
   it does better on other sets and no worse on ours.
 
+## Confidently wrong letters from a low angle
+
+With the board small and seen from low down, a sideways S was read as B (92% sure) and a square O as D (94%), so
+neither turned yellow. The straightened dice are blurry and stretched there.
+
+- Collect more: Save Photo on the test page saves the frame, with what it read in the file name.
+- Then try training `model.py` on dice that have been squashed, shrunk and stretched back the same way. Keep these
+  photos for testing only.
+
 ## Small things
 
 - Remove `static/detect-test.html` and `static/detect-test.js` once Big Boggle has been tried with glare and from

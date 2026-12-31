@@ -9,7 +9,7 @@ const MISSES_ALLOWED = 2; // frames in a row that don't match, before deciding i
 function newVotes(n) {
     return {
         n,
-        turns: 0,  // quarter turns from how the last frame saw the board to how the first one did
+        turned: 0, // quarter turns clockwise that the latest frame turned the board by
         misses: 0,
         dice: Array.from({ length: n * n }, () => ({ sure: {}, all: {} })),
     };
@@ -34,11 +34,11 @@ function topLetter(counts) {
 }
 
 // How many sure readings match the votes so far, and how many don't
-function compare(votes, readings) {
+function compare(dice, readings) {
     let same = 0;
     let different = 0;
     readings.forEach(({ letter, confidence }, i) => {
-        const expected = topLetter(votes.dice[i].sure);
+        const expected = topLetter(dice[i].sure);
         if (confidence < SURE || !expected) return;
         if (letter === expected) same++;
         else different++;
@@ -49,22 +49,25 @@ function compare(votes, readings) {
 // Add one frame. Returns the votes to use from now on, which are new ones if the board has changed.
 function addReadings(votes, n, readings) {
     if (!votes) votes = newVotes(n);
+    votes.turned = 0;
     let matches = votes.n === n;
     if (matches) {
         // Turning the phone can turn the board we see. Only believe that if it's clearly a better match.
         const ways = [0, 1, 2, 3].map(turns => {
-            const turned = turnBoard(readings, n, turns);
-            return { turns, turned, ...compare(votes, turned) };
+            const dice = turnBoard(votes.dice, n, turns);
+            return { turns, dice, ...compare(dice, readings) };
         });
-        let way = ways[votes.turns];
+        let way = ways[0];
         for (const other of ways) {
             if (other.same >= way.same + 2) way = other;
         }
         matches = way.same >= way.different;
         if (matches) {
-            votes.turns = way.turns;
+            // Keep the votes the same way round as the picture
+            votes.turned = way.turns;
+            votes.dice = way.dice;
             votes.misses = 0;
-            way.turned.forEach(({ letter, confidence }, i) => {
+            readings.forEach(({ letter, confidence }, i) => {
                 const { sure, all } = votes.dice[i];
                 all[letter] = (all[letter] || 0) + confidence;
                 if (confidence >= SURE) sure[letter] = (sure[letter] || 0) + 1;

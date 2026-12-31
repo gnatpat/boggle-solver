@@ -4,9 +4,12 @@ const CELL_SIZE = 84;     // pixels per die in the straightened board
 const HINT_AFTER = 2000;  // ms of looking at a board before pointing out the dice that aren't settled
 const CAMERA_WAIT = 3000;  // ms to wait for a picture before opening the camera again
 const CAMERA_ATTEMPTS = 3;
+const TURN_TIME = 500;     // ms for the letters to swing round by a quarter turn
 const DATA_COLLECTION = false;
 let predictions = [];
 let boardSolved = false;
+let foundWords = [];         // [{word, path}] for the words listed under the board
+let highlightedEntry = null;
 let currentAnimation = null;
 let hideKeyboardCallback = null;
 let spellingOptions = [];
@@ -31,6 +34,7 @@ async function startCamera() {
     document.querySelector('#post-board-controls').style.display = "none";
     document.querySelector('#solve-button-container').style.display = "none";
     clearHighlightedWord();
+    foundWords = [];
     boardSolved = false;
     predictions = [];
     votes = null;
@@ -147,6 +151,7 @@ async function scanFrame(id, video, frame) {
         votes = addReadings(votes, grid.n, readings);
         boardLastSeen = performance.now();
         if (votes !== before) boardFirstSeen = boardLastSeen;
+        if (votes.turned) turnLetters(votes.turned);
         showVotes();
         markUnsure(document.querySelector('#overlay'), grid);
         if (isFinished(votes)) {
@@ -312,6 +317,44 @@ function setTileText(tile, text, x, y, boardSize) {
     tileText.textContent = text;
 }
 
+// Turn the letters clockwise by a number of quarter turns, along with everything that says where they are
+function turnLetters(turns) {
+    const n = getBoardSize();
+    const board = document.querySelector('#boggle-board');
+    const unsure = [...board.children].map(tile => tile.classList.contains('unsure'));
+    const angle = getAngle(board);
+    predictions = turnBoard(predictions, n, turns);
+    renderBoard();
+    turnBoard(unsure, n, turns).forEach((isUnsure, i) => board.children[i].classList.toggle('unsure', isUnsure));
+    for (const entry of foundWords) {
+        for (let t = 0; t < turns; t++) entry.path = entry.path.map(([x, y]) => [n - 1 - y, x]);
+    }
+    if (highlightedEntry) highlightWord(highlightedEntry);
+    swingLetters(angle - (turns === 3 ? -1 : turns) * 90); // three turns clockwise is quicker the other way
+}
+
+// How far round the board is, in degrees, if it's still swinging from the last turn
+function getAngle(board) {
+    const { a, b } = new DOMMatrix(getComputedStyle(board).transform);
+    return Math.atan2(b, a) * 180 / Math.PI;
+}
+
+// The letters are already in their new places. Start them from where they were, and swing them round.
+// Each tile turns the other way as the board turns, so that its letter stays upright.
+function swingLetters(from) {
+    const board = document.querySelector('#boggle-board');
+    stopSwinging();
+    const swing = (element, angle) => element.animate(
+        [{ transform: `rotate(${angle}deg)` }, { transform: 'rotate(0deg)' }],
+        { duration: TURN_TIME, easing: 'ease-in-out', id: 'swing' });
+    [board, document.querySelector('#path-canvas')].forEach(element => swing(element, from));
+    [...board.children].forEach(tile => swing(tile, -from));
+}
+
+function stopSwinging() {
+    document.getAnimations().filter(animation => animation.id === 'swing').forEach(animation => animation.cancel());
+}
+
 function renderBoard() {
     const gridSize = getBoardSize();
     const board = document.querySelector('#boggle-board');
@@ -361,19 +404,16 @@ function renderBoard() {
         };
     }
 
-    // Set font size based on cell width
-    function updateFontSizes() {
-        const cells = board.children;
-        for (let i = 0; i < cells.length; i++) {
-            const cellWidth = cells[i].offsetWidth;
-            cells[i].style.fontSize = `${0.7 * cellWidth}px`; // 70% of cell width
-        }
-    }
-
-
     updateFontSizes();
-    window.addEventListener('resize', updateFontSizes);
 }
+
+// Set font size based on cell width
+function updateFontSizes() {
+    for (const cell of document.querySelector('#boggle-board').children) {
+        cell.style.fontSize = `${0.7 * cell.offsetWidth}px`; // 70% of cell width
+    }
+}
+window.addEventListener('resize', updateFontSizes);
 
 async function fetchAndDecompressJSON(url) {
     const response = await fetch(url, { cache: 'no-cache' }); // ask whether it has changed
@@ -451,6 +491,7 @@ function findAllWords(board, trie, boardSize) {
 
 function highlightPath(path) {
     if (!path) return;
+    stopSwinging(); // so that the path is drawn where the tiles will end up
     // clear previous highlights
     document.querySelectorAll('.tile-text').forEach(tile => {
         tile.classList.remove('highlight');
@@ -560,15 +601,15 @@ function solveBoard() {
     for (let i = 0; i < gridSize; i++) {
         board.push(predictions.slice(i * gridSize, (i + 1) * gridSize));
     }
-    const foundWords = findAllWords(board, getCurrentTrie(), gridSize);
+    foundWords = Object.entries(findAllWords(board, getCurrentTrie(), gridSize)).map(([word, path]) => ({ word, path }));
     // group by length
     const grouped = {};
-    Object.entries(foundWords).forEach(([word, path]) => {
-        const len = word.length;
+    foundWords.forEach(entry => {
+        const len = entry.word.length;
         if (!grouped[len]) {
             grouped[len] = [];
         }
-        grouped[len].push({ word, path });
+        grouped[len].push(entry);
     });
     // sort each group alphabetically
     for (const len in grouped) {
@@ -604,6 +645,7 @@ function solveBoard() {
 }
 
 function highlightWord(entry) {
+    highlightedEntry = entry;
     const path = entry.path;
     const word = entry.word;
     highlightPath(path);
@@ -614,6 +656,7 @@ function highlightWord(entry) {
 }
 
 function clearHighlightedWord() {
+    highlightedEntry = null;
     // highlight all tiles
     document.querySelectorAll('.tile-text').forEach(tile => {
         tile.classList.add('highlight');
@@ -989,6 +1032,8 @@ window.onload = async function () {
     document.querySelector('#start-camera').onclick = startCamera;
     document.querySelector('#use-this').onclick = finishScan;
     document.querySelector('#clear-path').onclick = clearHighlightedWord;
+    document.querySelector('#turn-left').onclick = () => turnLetters(3);
+    document.querySelector('#turn-right').onclick = () => turnLetters(1);
     document.querySelector('#start-timer').onclick = function() {
         startTimer();
     }

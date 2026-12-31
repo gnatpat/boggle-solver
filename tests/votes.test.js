@@ -53,10 +53,23 @@ test('one wrong reading is outvoted', () => {
 
 test('follows the board when the phone is turned', () => {
     for (const turns of [1, 2, 3]) {
+        const turned = turnBoard(BOARD, 4, turns);
         let votes = addMany(null, read(BOARD), 1);
-        votes = addMany(votes, read(turnBoard(BOARD, 4, turns)), 2);
-        assert.equal(letters(votes), BOARD.join(''));
+        assert.equal(votes.turned, 0);
+        votes = addMany(votes, read(turned), 1);
+        assert.equal(votes.turned, turns);
+        votes = addMany(votes, read(turned), 1);
+        assert.equal(votes.turned, 0);
+        assert.equal(letters(votes), turned.join(''));
     }
+});
+
+test('unsure dice are where the last frame saw them', () => {
+    const readings = read(BOARD);
+    readings[1].confidence = 0.5;
+    const votes = addMany(addMany(null, readings, 3), turnBoard(readings, 4, 1), 1);
+    const unsure = votes.dice.map((die, i) => (settledLetter(die) ? -1 : i)).filter(i => i >= 0);
+    assert.deepStrictEqual(unsure, [7]); // the top row is now the right column
 });
 
 test('ignores a single frame that does not match', () => {
