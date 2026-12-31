@@ -144,6 +144,7 @@ async function scanFrame(id, video, frame) {
         boardLastSeen = performance.now();
         if (votes !== before) boardFirstSeen = boardLastSeen;
         showVotes();
+        markUnsure(document.querySelector('#overlay'), grid);
         if (isFinished(votes)) {
             if (DATA_COLLECTION) sendDice(board, grid.n);
             finishScan();
@@ -171,6 +172,28 @@ function drawOutline(canvas, frame, grid) {
     ctx.stroke();
 }
 
+// Colour in the dice that aren't settled, on top of the picture
+function markUnsure(canvas, { n, transform }) {
+    if (performance.now() - boardFirstSeen < HINT_AFTER) return;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'rgba(255, 214, 0, 0.45)';
+    ctx.strokeStyle = '#ffd600';
+    ctx.lineWidth = 4;
+    votes.dice.forEach((die, i) => {
+        if (settledLetter(die)) return;
+        const col = i % n;
+        const row = Math.floor(i / n);
+        ctx.beginPath();
+        [[0.06, 0.06], [0.94, 0.06], [0.94, 0.94], [0.06, 0.94]].forEach(([dx, dy]) => {
+            const { x, y } = gridToImage(transform, col + dx, row + dy);
+            ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+    });
+}
+
 // Show the letters so far on the board below the camera
 function showVotes() {
     if (predictions.length !== votes.dice.length) {
@@ -190,7 +213,7 @@ function showVotes() {
         tiles[i].classList.toggle('unsure', !settled && waiting);
     });
     if (waiting && settledCount < votes.dice.length) {
-        setScanStatus('Tilt the phone a little, so the light moves off the yellow letters');
+        setScanStatus('Tilt the phone a little, so the light moves off the yellow dice');
     } else {
         setScanStatus(`Reading... ${settledCount} of ${votes.dice.length}`);
     }
