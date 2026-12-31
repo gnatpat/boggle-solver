@@ -23,10 +23,11 @@ At a high level, the app does the following:
 2. Straightens the board with OpenCV, as if the picture had been taken from directly above
 3. Passes a photo of each die through a CNN to recognize the letters (`static/reader.js`)
 4. Combines the readings from several frames, ignoring any it isn't sure of, until every letter is settled (`static/votes.js`)
-5. The detected letters are shown to the user for confirmation
-6. The letters are passed to a word search algorithm that finds all valid words on the board
-7. The found words are displayed to the user, sorted by length and score
-8. The user can tap on words to see their paths on the board
+5. Meanwhile, a mini 3D board shows what it has read so far, tilted like the real one (`static/board3d.js`)
+6. The detected letters are shown to the user for confirmation
+7. The letters are passed to a word search algorithm that finds all valid words on the board
+8. The found words are displayed to the user, sorted by length and score
+9. The user can tap on words to see their paths on the board
 
 ### Letter Recognition Model
 The letter recognition model is a small, custom CNN trained on a dataset of Boggle dice images. The dataset was created by taking photos of Boggle boards, splitting the images into individual dice, and labeling the letters on each die. Fake glare is added during training, because light reflecting off the ink can turn the letters gold or white.

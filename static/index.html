@@ -3,7 +3,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Boggle Solver</title>
         <!-- Browsers hold on to old copies of these files. Raise ?v= whenever one of them changes, so that they fetch it again -->
-        <link rel="stylesheet" href="style.css?v=7" />
+        <link rel="stylesheet" href="style.css?v=8" />
     </head>
     <body>
         <div id="root">
@@ -56,7 +56,10 @@
                     <button id="turn-left" aria-label="Turn the letters anticlockwise"><svg viewBox="0 0 24 24"><path d="M3 6h9a6 6 0 0 1 6 6v7M13 14l5 5 5-5" /></svg></button>
                     <button id="turn-right" aria-label="Turn the letters clockwise"><svg viewBox="0 0 24 24"><path d="M3 6h9a6 6 0 0 1 6 6v7M13 14l5 5 5-5" /></svg></button>
                 </div>
-                <div id="boggle-board"></div>
+                <!-- During a scan this is a small 3D board over the camera picture -->
+                <div id="board-holder">
+                    <div id="boggle-board"></div>
+                </div>
                 <canvas id="path-canvas"></canvas>
                 <div id="current-path-info" style="display: none;">
                     <div id="highlighted-word"></div>
@@ -111,10 +114,11 @@
     <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pako@2.0.4/dist/pako.min.js"></script>
     <script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.12.0-release.1/dist/opencv.js"></script>
-    <script src="detect.js?v=7"></script>
-    <script src="reader.js?v=7"></script>
-    <script src="votes.js?v=7"></script>
-    <script src="script.js?v=7"></script>
+    <script src="detect.js?v=8"></script>
+    <script src="reader.js?v=8"></script>
+    <script src="votes.js?v=8"></script>
+    <script src="board3d.js?v=8"></script>
+    <script src="script.js?v=8"></script>
     <template id="word-length-section">
         <h2 class="word-length"></h2>
         <ul class="word-list"></ul>

@@ -6,6 +6,9 @@ const HINT_AFTER = 2000;  // ms of looking at a board before pointing out the di
 const CAMERA_WAIT = 3000;  // ms to wait for a picture before opening the camera again
 const CAMERA_ATTEMPTS = 3;
 const TURN_TIME = 500;     // ms for the letters to swing round by a quarter turn
+const GLIDE_TIME = 100;    // ms, roughly, for the mini board to catch up with the real one
+const SETTLE_TIME = 400;   // ms for the mini board to become the normal one
+const SLICES = 12;         // in the sides of the dice on the mini board
 const DATA_COLLECTION = false;
 let predictions = [];
 let boardSolved = false;
@@ -24,6 +27,8 @@ let boardFirstSeen = null;
 let boardLastSeen = null;
 let lastFrame = null;        // the latest camera frame, and where the board was in it
 let lastGrid = null;
+let pose = null;             // how the mini board is tilted now, and where it's heading. See board3d.js
+let targetPose = null;
 
 async function startCamera() {
     const id = ++scanId;
@@ -32,6 +37,11 @@ async function startCamera() {
     document.querySelector('#boggle-board').innerHTML = '';
     document.querySelector('#boggle-board').style.display = "none";
     document.querySelector('#turn-buttons').style.display = "none";
+    removeSlices();
+    pose = targetPose = null;
+    const holder = document.querySelector('#board-holder');
+    holder.classList.add('mini');
+    document.querySelector('.video-container').append(holder);
     document.querySelector('#results').innerHTML = '';
     document.querySelector('#post-board-controls').style.display = "none";
     document.querySelector('#solve-button-container').style.display = "none";
@@ -144,6 +154,7 @@ async function scanFrame(id, video, photo, frame) {
     lastGrid = grid;
     drawOutline(document.querySelector('#overlay'), frame, grid);
     if (!grid) {
+        if (performance.now() - boardLastSeen > 300) document.querySelector('#board-holder').classList.add('lost');
         if (!boardLastSeen || performance.now() - boardLastSeen > 1000) {
             setScanStatus('Point the camera at the board');
         }
@@ -159,6 +170,7 @@ async function scanFrame(id, video, photo, frame) {
         if (votes !== before) boardFirstSeen = boardLastSeen;
         if (votes.turned) turnLetters(votes.turned);
         showVotes();
+        showMini(id, getPose(grid.transform, grid.n, frame.width, frame.height));
         markUnsure(document.querySelector('#overlay'), grid);
         if (isFinished(votes)) {
             if (DATA_COLLECTION) sendDice(board, grid.n);
@@ -209,7 +221,96 @@ function markUnsure(canvas, { n, transform }) {
     });
 }
 
-// Show the letters so far on the board below the camera
+// Tilt the mini board like the real one
+function showMini(id, newPose) {
+    document.querySelector('#board-holder').classList.remove('lost');
+    targetPose = newPose;
+    if (pose) return; // it's already gliding
+    pose = newPose;
+    addSlices();
+    let last = performance.now();
+    const glide = now => {
+        if (id !== scanId) return;
+        pose = movePose(pose, targetPose, 1 - Math.exp(-Math.max(0, now - last) / GLIDE_TIME));
+        last = now;
+        drawMini();
+        requestAnimationFrame(glide);
+    };
+    glide(last);
+}
+
+function drawMini() {
+    const board = document.querySelector('#boggle-board');
+    board.style.setProperty('--upright', `${-pose.spin}deg`);
+    getLayers().forEach(({ element, height }) => {
+        element.style.transform = poseTransform(pose, board.offsetWidth, height);
+    });
+}
+
+// The parts of the mini board from the bottom up, and how high each one is, so that it turns around its middle
+function getLayers() {
+    const board = document.querySelector('#boggle-board');
+    const layers = [...document.querySelectorAll('.board-slice'), board];
+    const dieHeight = board.offsetWidth / getBoardSize() * 0.7;
+    return layers.map((element, i) => ({ element, height: (i / (layers.length - 1) - 0.5) * dieHeight }));
+}
+
+function addSlices() {
+    removeSlices();
+    const board = document.querySelector('#boggle-board');
+    for (let i = 0; i <= SLICES; i++) {
+        const slice = document.createElement('div');
+        slice.className = i ? 'board-slice' : 'board-slice tray';
+        slice.style.gridTemplateColumns = board.style.gridTemplateColumns;
+        slice.style.gridTemplateRows = board.style.gridTemplateRows;
+        slice.append(...predictions.map(() => document.createElement('div')));
+        board.before(slice);
+    }
+}
+
+function removeSlices() {
+    document.querySelectorAll('.board-slice').forEach(slice => slice.remove());
+}
+
+// The scan is over, so the mini board becomes the normal one: move it there, and lay it flat
+function settleBoard() {
+    const holder = document.querySelector('#board-holder');
+    const board = document.querySelector('#boggle-board');
+    const middle = () => {
+        const { left, top, width, height } = holder.getBoundingClientRect();
+        return { x: left + width / 2, y: top + height / 2 };
+    };
+    const from = middle();
+    const miniWidth = board.offsetWidth;
+    const heights = getLayers().map(layer => layer.height);
+
+    holder.classList.remove('mini', 'lost');
+    document.querySelector('#path-canvas').before(holder);
+    getLayers().forEach(({ element }) => { element.style.transform = ''; });
+    updateFontSizes();
+    if (!pose || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        removeSlices();
+        return;
+    }
+
+    const to = middle();
+    const width = board.offsetWidth;
+    const scale = miniWidth / width;
+    const flat = { leanX: 0, leanY: 0, spin: 0 };
+    const options = { duration: SETTLE_TIME, easing: 'ease-in-out', id: 'swing' };
+    getLayers().forEach(({ element }, i) => {
+        const animation = element.animate([
+            { transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${scale}) ${poseTransform(pose, width, heights[i] / scale)}` },
+            { transform: `translate(0px, 0px) scale(1) ${poseTransform(flat, width, 0)}` },
+        ], options);
+        if (element === board) animation.onfinish = animation.oncancel = removeSlices;
+    });
+    board.querySelectorAll('.tile-text').forEach(text => {
+        text.animate([{ transform: `rotate(${-pose.spin}deg)` }, { transform: 'rotate(0deg)' }], options);
+    });
+}
+
+// Show the letters so far on the mini board
 function showVotes() {
     if (predictions.length !== votes.dice.length) {
         predictions = votes.dice.map(() => null);
@@ -277,6 +378,7 @@ function finishScan() {
         solveBoard();
         document.querySelector('#solve-button-container').style.display = "none";
     };
+    settleBoard();
     document.querySelector('#boggle-board-container').scrollIntoView({ behavior: "smooth", block: "start", inline: "nearest" });
 }
 
@@ -337,6 +439,13 @@ function turnLetters(turns) {
         for (let t = 0; t < turns; t++) entry.path = entry.path.map(([x, y]) => [n - 1 - y, x]);
     }
     if (highlightedEntry) highlightWord(highlightedEntry);
+    if (pose && stream) {
+        // The mini board is following the real one, so it should stay where it is
+        pose.spin -= turns * 90;
+        addSlices();
+        drawMini();
+        return;
+    }
     swingLetters(angle - (turns === 3 ? -1 : turns) * 90); // three turns clockwise is quicker the other way
 }
 

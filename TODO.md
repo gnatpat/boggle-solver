@@ -1,18 +1,5 @@
 # To do
 
-## Mini 3D board (idea, needs talking through)
-
-A small 3D Boggle board next to the camera picture, so that you can see at a glance what the camera sees. It
-tilts as you move the phone, letters appear on it as they're read, and dice it isn't sure of are yellow.
-Overkill, but fun.
-
-- `findBoard` already returns where the board is in the picture, which is enough to work out the angle it's
-  seen from. CSS 3D transforms can draw the dice, so it shouldn't need a library.
-- It could replace the flat grid of letters while scanning. That grid is often off the bottom of the screen.
-- To decide: what's the fun part, the board moving with the phone or the letters landing? Does it go beside the
-  camera or above it? What happens to it once the board has been read?
-- Do this after the dice finder, so that it works from more angles.
-
 ## Letter reader that copes with other people's Boggle (optional)
 
 The letter model has only seen two sets: orange Boggle, and Big Boggle with cream dice and blue letters.
@@ -37,6 +24,7 @@ right to 158, but hardly changed photos from above. So the app now asks for a bi
 
 ## Small things
 
+- Try the mini 3D board on an iPhone. It's only been tested in Chrome.
 - Remove `static/detect-test.html` and `static/detect-test.js` once Big Boggle has been tried with glare and from
   a low angle.
 - Choose a licence. The app says that it's open source, but there isn't one.

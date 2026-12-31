@@ -73,6 +73,77 @@ body {
     background: white;
 }
 
+/* The letters, and the slices under them, are all in the same place */
+#board-holder {
+    display: grid;
+    justify-items: center;
+}
+
+#boggle-board,
+.board-slice {
+    grid-area: 1 / 1;
+}
+
+/* The mini board. It hangs into the space beside the picture, if there is any, but stays on the screen */
+#board-holder.mini {
+    --size: min(42vw, 11rem, 32vh);
+    position: absolute;
+    width: var(--size);
+    height: var(--size);
+    right: max(var(--size) * -0.45, (100% - 100vw) / 2 + 0.25rem);
+    bottom: 0;
+    align-items: center;
+    pointer-events: none;
+    transition: opacity 0.3s;
+}
+
+#board-holder.lost {
+    opacity: 0.4;
+}
+
+/* Small enough to fit when it's turned corner to corner */
+.mini #boggle-board,
+.mini .board-slice {
+    width: 66%;
+    padding: 0.2rem;
+    gap: 5%; /* enough to tell the dice apart */
+}
+
+.mini .boggle-tile {
+    border-radius: 20%;
+}
+
+/* Spun back the other way, so that letters are always upright */
+.mini .tile-text {
+    display: inline-block;
+    transform: rotate(var(--upright, 0deg));
+}
+
+/* Seen from the side, a stack of these is the tray and the sides of the dice */
+.board-slice {
+    display: grid;
+    gap: 2%;
+    width: 75%;
+    aspect-ratio: 1 / 1;
+    padding: 0.5rem;
+    border-radius: 1rem;
+    pointer-events: none;
+}
+
+.board-slice div {
+    background: #a9b0b6;
+    border-radius: 20%;
+}
+
+.board-slice.tray {
+    background: #f58220;
+    border-radius: 12%;
+}
+
+.board-slice.tray div {
+    background: none;
+}
+
 #boggle-board {
     display: none;
     gap: 2%;
@@ -86,7 +157,7 @@ body {
 }
 
 .boggle-tile {
-    background: rgba(255, 255, 255, 0.8);
+    background: white;
     border: 1px solid rgba(0, 0, 0, 0.2);
     border-radius: 0.5rem;
     display: flex;
