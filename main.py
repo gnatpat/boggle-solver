@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.datastructures import UploadFile
 
-from attrs import frozen, define
+from attrs import define
 
 IMAGE_DIR = Path("images")
 IMAGE_DIR.mkdir(exist_ok=True)
@@ -154,7 +154,7 @@ async def label_image(image_id: str, label: str, background_tasks: BackgroundTas
         return {"error": "Image not found"}, 404
     # ensure label is A-Z and ? in uppercase
     label = label.upper()
-    if not re.match(r"^[A-Z?]|AN|ER|HE|IN|TH$", label):
+    if not re.match(r"^([A-Z?]|AN|ER|HE|IN|TH)$", label):
         return {"error": "Invalid label"}, 400
     if label == "?":
         # delete the images

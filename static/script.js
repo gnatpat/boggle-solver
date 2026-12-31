@@ -2,7 +2,6 @@ const constraints = { "video": { "facingMode": "environment" } }
 const SHORT_SIDE = 480;   // shrink camera frames to this before looking for the board
 const CELL_SIZE = 84;     // pixels per die in the straightened board
 const HINT_AFTER = 2000;  // ms of looking at a board before pointing out the dice that aren't settled
-const DEBUG = false;
 const DATA_COLLECTION = false;
 let predictions = [];
 let boardSolved = false;
@@ -280,6 +279,7 @@ function renderBoard() {
             const keyboardLetterClick = (letter) => {
                 setTileText(tile, letter, x, y, gridSize);
                 tile.classList.remove('unsure');
+                if (!document.querySelector('.boggle-tile.unsure')) setScanStatus('');
                 if (boardSolved) {
                     document.querySelector('#results').innerHTML = '';
                     solveBoard();
@@ -324,11 +324,6 @@ async function fetchAndDecompressJSON(url) {
     const compressedUint8Array = new Uint8Array(compressedData);
     const decompressedData = pako.ungzip(compressedUint8Array, { to: 'string' });
     return JSON.parse(decompressedData);
-}
-
-async function loadTrie() {
-    const trieData = await fetchAndDecompressJSON('trie_data.json.gz');
-    return trieData;
 }
 
 function getChild(node, char) {
@@ -875,12 +870,10 @@ async function trieSelectionChanged() {
         clearHighlightedWord();
         document.querySelector('#results').innerHTML = '';
     }
-    if (loadedTries[key]) {
-        trie = loadedTries[key];
-    } else {
-        trie = await loadTrie(spelling, size);
+    if (!loadedTries[key]) {
+        await loadTrie(spelling, size);
     }
-    if (boardSolved) {
+    if (boardSolved && getCurrentTrie()) {
         solveBoard();
     }
 }
@@ -944,14 +937,6 @@ window.onload = async function () {
     document.querySelector("#cancel").addEventListener("click", hideKeyboard);
     document.querySelector('#keyboard-backdrop').addEventListener('click', hideKeyboard);
 
-    if (DEBUG) {
-        const hardReloadButton = document.querySelector('#hard-reload');
-        hardReloadButton.style.display = 'inline-block';
-        hardReloadButton.onclick = () => {
-            // clear cache and hard reload
-            location.reload(true);
-        };
-    }
     resetTimer();
     await loadReader();
     await loadTrieMetadata();

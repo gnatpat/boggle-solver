@@ -4,7 +4,7 @@ Live at https://natpat.net/boggle
 
 A Web App for solving Boggle Boards. No server-side processing is required - everything runs **in browser**.
 
-![Demo Screenshot](https://github.com/gnatpat/boggle-solver/blob/main/readme_assets/1000041431.png?raw=true)
+![Demo Screenshot](https://github.com/gnatpat/boggle-solver/blob/main/readme_assets/live-scan.png?raw=true)
 
 ## Overview
 Technologies used:
@@ -54,7 +54,7 @@ In order to run, the app requires:
     - train your own using the code in `model.py` (see the Training section below) - contact me (find my email on e.g. my website) if you want the dataset used to train
     - download the model [here](http://natpat.net/boggle/boggle_cnn.onnx)
 2. At least one trie file in `static/tries/`, along with a metadata file
-    - these can be generated using the code in `make_word_lsit.py` and `generate_tries.py` - this also assumes you have a copy of [SCOWL](http://wordlist.aspell.net/) downloaded
+    - these can be generated using the code in `make_word_list.py` and `make_trie.py` - this also assumes you have a copy of [SCOWL](http://wordlist.aspell.net/) downloaded
     - or contact me if you want the tries I generated
 
 ### Training the Model
