@@ -59,7 +59,7 @@ async function processImage(image, width, height) {
     const grid = await findBoard(src, parseInt(document.querySelector('#size').value) || null);
     let readings = [];
     if (grid) {
-        const board = straightenBoard(src, grid, CELL_SIZE);
+        const board = straightenPhoto(frame, view.width, grid, CELL_SIZE);
         readings = await readBoard(board, grid.n);
         drawReadings(board, grid.n, readings);
         board.delete();
@@ -77,7 +77,7 @@ async function processImage(image, width, height) {
         }
     }
     const result = grid ? `${grid.n}x${grid.n}, ${grid.found}/${grid.n * grid.n} dice` : 'No board';
-    statusText.textContent = `${result} | ${time}ms`;
+    statusText.textContent = `${result} | ${time}ms | ${width}x${height}`;
     return grid;
 }
 
@@ -95,7 +95,7 @@ async function processFrame() {
 document.querySelector('#start').onclick = async () => {
     if (!cvReady) return;
     try {
-        video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1600 }, height: { ideal: 1200 } } });
         document.querySelector('#start').disabled = true;
         document.querySelector('#save').disabled = false;
         processFrame();

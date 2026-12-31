@@ -27,12 +27,13 @@ The letter model has only seen two sets: orange Boggle, and Big Boggle with crea
 
 ## Confidently wrong letters from a low angle
 
-With the board small and seen from low down, a sideways S was read as B (92% sure) and a square O as D (94%), so
-neither turned yellow. The straightened dice are blurry and stretched there.
+With the board small and seen from low down, the live letter model read 10 of 240 dice wrong while sure of them,
+mostly O as D, S as B and A as V. It's short of detail: halving the size of low-angle photos took it from 210 of 224
+right to 158, but hardly changed photos from above. So the app now asks for a bigger picture from the camera.
 
-- Collect more: Save Photo on the test page saves the frame, with what it read in the file name.
-- Then try training `model.py` on dice that have been squashed, shrunk and stretched back the same way. Keep these
-  photos for testing only.
+- See whether they still happen with the bigger picture. Save Photo on the test page now saves it at full size.
+- Tried, and not worth it: training on dice blurred in one direction (no better than the luck of each run), and
+  reading each frame a different way up (settles more letters, but gets more of them wrong).
 
 ## Small things
 

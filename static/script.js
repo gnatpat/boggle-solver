@@ -1,4 +1,5 @@
-const constraints = { "video": { "facingMode": "environment" } }
+// Ask for a big picture. From a low angle the far dice are tiny in the default one.
+const constraints = { "video": { "facingMode": "environment", "width": { "ideal": 1600 }, "height": { "ideal": 1200 } } }
 const SHORT_SIDE = 480;   // shrink camera frames to this before looking for the board
 const CELL_SIZE = 84;     // pixels per die in the straightened board
 const HINT_AFTER = 2000;  // ms of looking at a board before pointing out the dice that aren't settled
@@ -102,12 +103,13 @@ function nextFrame() {
 
 async function scanLoop(id) {
     const video = document.querySelector('.video-preview');
-    const frame = document.createElement('canvas');
+    const photo = document.createElement('canvas'); // the whole picture
+    const frame = document.createElement('canvas'); // a small copy
     while (id === scanId) {
         await nextFrame();
         if (id !== scanId || !video.videoWidth || !window.cv || !cv.Mat || !finderSession || !inferenceSession) continue;
         try {
-            await scanFrame(id, video, frame);
+            await scanFrame(id, video, photo, frame);
         } catch (error) {
             console.error("Error scanning frame:", error);
         }
@@ -115,7 +117,10 @@ async function scanLoop(id) {
 }
 
 // Look at one frame of the video: find the board, read it, and add it to the votes
-async function scanFrame(id, video, frame) {
+async function scanFrame(id, video, photo, frame) {
+    photo.width = video.videoWidth;
+    photo.height = video.videoHeight;
+    photo.getContext('2d').drawImage(video, 0, 0);
     const scale = SHORT_SIDE / Math.min(video.videoWidth, video.videoHeight);
     frame.width = Math.round(video.videoWidth * scale);
     frame.height = Math.round(video.videoHeight * scale);
@@ -127,7 +132,7 @@ async function scanFrame(id, video, frame) {
     let board = null;
     try {
         grid = await findBoard(src, getChosenSize());
-        if (grid) board = straightenBoard(src, grid, CELL_SIZE);
+        if (grid) board = straightenPhoto(photo, frame.width, grid, CELL_SIZE);
     } finally {
         src.delete();
     }

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { findPeaks, walkGrid, bestWindow, findGrid, isPartOfBigger } = require('../static/detect.js');
+const { findPeaks, walkGrid, bestWindow, findGrid, isPartOfBigger, findCloseUp, gridToImage } = require('../static/detect.js');
 
 // A map with a round bump at each point
 function makeMap(width, height, points) {
@@ -68,4 +68,20 @@ test('tells a missing row of a bigger board from stray marks', () => {
     assert.ok(!isPartOfBigger([...board, extra(4, 0), extra(1, 4)], board));
     assert.ok(!isPartOfBigger([...board, extra(0, 4), extra(1, 4)], board));
     assert.ok(isPartOfBigger([...board, extra(0, 4), extra(1, 4), extra(3, 4)], board));
+});
+
+test('a close-up shows the same places as the whole photo', () => {
+    const grid = { n: 4, transform: [50, 8, 100, -3, 25, 200, 0.001, -0.02, 1] };
+    for (const photoWidth of [480, 1200, 3000]) {
+        const part = findCloseUp(photoWidth, 480, grid, 84);
+        assert.ok([part.x, part.y, part.width, part.height].every(Number.isInteger));
+        for (const [col, row] of [[0, 0], [4, 0], [2.5, 1], [4, 4]]) {
+            const small = gridToImage(grid.transform, col, row);
+            const close = gridToImage(part.grid.transform, col, row);
+            const zoom = photoWidth / 480;
+            assert.ok(Math.abs(part.x + close.x / part.scale - small.x * zoom) < 0.01);
+            assert.ok(Math.abs(part.y + close.y / part.scale - small.y * zoom) < 0.01);
+        }
+        assert.ok(Math.max(part.width, part.height) * part.scale <= 4 * 84 + 0.01);
+    }
 });

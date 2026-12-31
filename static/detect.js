@@ -224,6 +224,56 @@ function gridToImage(transform, col, row) {
     return { x: (a * col + b * row + c) / w, y: (d * col + e * row + f) / w };
 }
 
+// The part of a photo that has the board in it, for a grid found on a copy that was shrunk to width pixels wide.
+// Returns {x, y, width, height, scale, grid}: where it is in the photo, how much to scale it by, and the grid
+// to use on the result.
+function findCloseUp(photoWidth, width, grid, cellSize) {
+    const { n, transform } = grid;
+    const zoom = photoWidth / width;
+    const corners = [[0, 0], [n, 0], [n, n], [0, n]].map(([col, row]) => gridToImage(transform, col, row));
+    const xs = corners.map(p => p.x);
+    const ys = corners.map(p => p.y);
+    // Whole pixels, because cutting between them would blur it
+    const x = Math.floor(Math.min(...xs) * zoom);
+    const y = Math.floor(Math.min(...ys) * zoom);
+    const right = Math.ceil(Math.max(...xs) * zoom);
+    const bottom = Math.ceil(Math.max(...ys) * zoom);
+    const longest = Math.max(right - x, bottom - y);
+    // Any more detail than the straightened board can hold only makes it rougher, and slower
+    const scale = Math.min(1, n * cellSize / longest);
+    const [a, b, c, d, e, f, g, h, w] = transform;
+    const k = zoom * scale;
+    const left = x * scale;
+    const top = y * scale;
+    return {
+        x, y, scale,
+        width: right - x,
+        height: bottom - y,
+        grid: {
+            ...grid,
+            transform: [a * k - g * left, b * k - h * left, c * k - w * left, d * k - g * top, e * k - h * top, f * k - w * top, g, h, w],
+        },
+    };
+}
+
+// Straighten the board using the full detail of a photo (a canvas), given the grid found on a copy of it that was
+// shrunk to width pixels wide. The caller must delete the cv.Mat.
+function straightenPhoto(photo, width, grid, cellSize) {
+    const part = findCloseUp(photo.width, width, grid, cellSize);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(part.width * part.scale);
+    canvas.height = Math.ceil(part.height * part.scale);
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(photo, part.x, part.y, canvas.width / part.scale, canvas.height / part.scale, 0, 0, canvas.width, canvas.height);
+    const src = cv.imread(canvas);
+    try {
+        return straightenBoard(src, part.grid, cellSize);
+    } finally {
+        src.delete();
+    }
+}
+
 // Returns a new cv.Mat of just the board, with each die cellSize pixels wide. The caller must delete it.
 function straightenBoard(src, grid, cellSize) {
     const { n, transform } = grid;
@@ -243,5 +293,5 @@ function straightenBoard(src, grid, cellSize) {
 
 // So that the tests can use this from Node
 if (typeof module !== 'undefined') {
-    module.exports = { findPeaks, walkGrid, bestWindow, findGrid, isPartOfBigger };
+    module.exports = { findPeaks, walkGrid, bestWindow, findGrid, isPartOfBigger, findCloseUp, gridToImage };
 }
