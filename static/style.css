@@ -79,7 +79,6 @@ body {
     width: 75%;
     aspect-ratio: 1 / 1;
     /* Makes the element square */
-    margin-top: 1rem;
     margin-left: auto;
     margin-right: auto;
     padding: 0.5rem;
@@ -104,29 +103,31 @@ body {
     pointer-events: none;
 }
 
-/* In the space beside the top corners of the board */
-.turn-button {
-    display: none;
-    position: absolute;
-    top: 0.5rem;
-    width: 2.25rem;
-    height: 2.25rem;
-    padding: 0;
-    font-size: 1.5rem;
-    line-height: 1;
+/* Above the top corners of the board */
+#turn-buttons {
+    justify-content: space-between;
+    width: 75%;
+    margin: 0 auto;
 }
 
-#turn-left {
-    left: 0;
+#turn-buttons button {
+    width: 3rem;
+    height: 2.5rem;
+    padding: 0.25rem;
+    background: none;
 }
 
-#turn-right {
-    right: 0;
+#turn-buttons svg {
+    height: 100%;
+    fill: none;
+    stroke: #3498db;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
-/* While scanning, the letters turn by themselves to match the picture */
-#boggle-board:not(:empty):not(.scanning) ~ .turn-button {
-    display: block;
+#turn-left svg {
+    transform: scaleX(-1);
 }
 
 .boggle-tile.unsure {

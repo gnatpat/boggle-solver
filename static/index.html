@@ -3,7 +3,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Boggle Solver</title>
         <!-- Browsers hold on to old copies of these files. Raise ?v= whenever one of them changes, so that they fetch it again -->
-        <link rel="stylesheet" href="style.css?v=5" />
+        <link rel="stylesheet" href="style.css?v=6" />
     </head>
     <body>
         <div id="root">
@@ -52,9 +52,11 @@
             <div id="scan-status"></div>
             <button id="use-this" style="display: none;">Use this</button>
             <div id="boggle-board-container">
+                <div id="turn-buttons" style="display: none;">
+                    <button id="turn-left" aria-label="Turn the letters anticlockwise"><svg viewBox="0 0 24 24"><path d="M3 6h9a6 6 0 0 1 6 6v7M13 14l5 5 5-5" /></svg></button>
+                    <button id="turn-right" aria-label="Turn the letters clockwise"><svg viewBox="0 0 24 24"><path d="M3 6h9a6 6 0 0 1 6 6v7M13 14l5 5 5-5" /></svg></button>
+                </div>
                 <div id="boggle-board"></div>
-                <button id="turn-left" class="turn-button" aria-label="Turn the letters anticlockwise">&#8634;</button>
-                <button id="turn-right" class="turn-button" aria-label="Turn the letters clockwise">&#8635;</button>
                 <canvas id="path-canvas"></canvas>
                 <div id="current-path-info" style="display: none;">
                     <div id="highlighted-word"></div>
@@ -109,10 +111,10 @@
     <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pako@2.0.4/dist/pako.min.js"></script>
     <script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.12.0-release.1/dist/opencv.js"></script>
-    <script src="detect.js?v=5"></script>
-    <script src="reader.js?v=5"></script>
-    <script src="votes.js?v=5"></script>
-    <script src="script.js?v=5"></script>
+    <script src="detect.js?v=6"></script>
+    <script src="reader.js?v=6"></script>
+    <script src="votes.js?v=6"></script>
+    <script src="script.js?v=6"></script>
     <template id="word-length-section">
         <h2 class="word-length"></h2>
         <ul class="word-list"></ul>

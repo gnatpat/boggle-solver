@@ -30,6 +30,7 @@ async function startCamera() {
     document.querySelector('.snapshot-canvas').style.display = "none";
     document.querySelector('#boggle-board').innerHTML = '';
     document.querySelector('#boggle-board').style.display = "none";
+    document.querySelector('#turn-buttons').style.display = "none";
     document.querySelector('#results').innerHTML = '';
     document.querySelector('#post-board-controls').style.display = "none";
     document.querySelector('#solve-button-container').style.display = "none";
@@ -250,6 +251,7 @@ function finishScan() {
 
     const board = document.querySelector('#boggle-board');
     board.classList.remove('scanning');
+    document.querySelector('#turn-buttons').style.display = "flex";
     const unsure = votes.dice.filter(die => !settledLetter(die)).length;
     document.querySelectorAll('.boggle-tile').forEach((tile, i) => {
         tile.querySelector('.tile-text').classList.add('highlight');
@@ -270,7 +272,7 @@ function finishScan() {
         solveBoard();
         document.querySelector('#solve-button-container').style.display = "none";
     };
-    board.scrollIntoView({ behavior: "smooth", block: "start", inline: "nearest" });
+    document.querySelector('#boggle-board-container').scrollIntoView({ behavior: "smooth", block: "start", inline: "nearest" });
 }
 
 // 4, 5, or null to work it out from the picture
@@ -636,7 +638,7 @@ function solveBoard() {
         resultsDiv.appendChild(section);
     });
     if (!boardSolved) {
-        const boardElement = document.querySelector('#boggle-board');
+        const boardElement = document.querySelector('#boggle-board-container');
         const topOfBoard = boardElement.getBoundingClientRect().top + window.scrollY;
         window.scrollTo({ top: topOfBoard, behavior: 'smooth' });
     }
