@@ -104,3 +104,7 @@ In `static/script.js`, set `DATA_COLLECTION` to `true` to enable data collection
 
 To label the collected data, navigate to `http://localhost:8000/static/labeller.html` on the running server. This page will show each collected image and allow you to enter the corresponding letter. The labels will be saved in `labels.json`.
 
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The word lists in `static/tries/` are made from [SCOWL](http://wordlist.aspell.net/), which has [its own terms](static/tries/SCOWL-COPYRIGHT.txt).
