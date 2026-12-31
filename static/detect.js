@@ -1,134 +1,83 @@
-// Finds a Boggle board in an image, at any angle, using OpenCV.
+// Finds a Boggle board in an image, at any angle.
 //
-// 1. findBlobs:   look for light blobs the shape of a die.
-// 2. fitGrid:     find the 4x4 or 5x5 grid that the most blobs sit on.
-// 3. checkEdges:  make sure that the grid is the whole board, and not just part of it.
-// 4. straightenBoard: warp the image so that the grid is square again.
-//
-// From a low angle the fronts of the dice show too, and run into the dice in front. So if the first try
-// finds nothing, findBoard tries again in a way that suits that better but is slower.
+// 1. findDice: a small network trained by finder.py marks the middle of the top of each die.
+// 2. fitGrid:  find the 4x4 or 5x5 grid that the most dice sit on.
+// 3. straightenBoard: warp the image so that the grid is square again, using OpenCV.
 
-const THRESHOLDS = [90, 110, 130, 150, 170, 190, 210];
-// The fronts are darker than the tops, so only high thresholds separate them
-const TILTED_THRESHOLDS = [160, 175, 190, 205, 220, 235];
+const DIE_SURE = 0.3; // how sure the network has to be that something is a die. fitGrid ignores strays.
+
+let finderSession = null;
+
+async function loadFinder() {
+    const response = await fetch('dice_finder.onnx', { cache: 'no-cache' }); // ask whether it has changed
+    finderSession = await ort.InferenceSession.create(await response.arrayBuffer());
+}
 
 // Returns {n, found, transform} or null. transform is a 3x3 matrix (9 numbers) from grid
 // coordinates to image coordinates: the board's corners are (0, 0) and (n, n).
 // src is an RGBA cv.Mat. n is 4, 5, or null to work it out.
-function findBoard(src, n = null) {
-    const whiteness = getWhiteness(src);
-    try {
-        const flat = keepBest(findBlobs(whiteness, THRESHOLDS, false));
-        const grid = fitGrid(flat, n);
-        const checked = grid && (isTilted(grid) ? checkEdges(whiteness, grid, n, flat) : grid);
-        return checked || findTiltedBoard(whiteness, n);
-    } finally {
-        whiteness.delete();
-    }
+async function findBoard(src, n = null) {
+    return fitGrid(await findDice(src), n);
 }
 
-function findTiltedBoard(whiteness, n) {
-    const blobs = findBlobs(whiteness, TILTED_THRESHOLDS, true);
-    let best = null;
-    // Scraps from one threshold get in the way of whole dice from another, so look at them one at a time
-    for (const threshold of TILTED_THRESHOLDS) {
-        const grid = fitGrid(blobs.filter(blob => blob.threshold === threshold), n);
-        if (!grid || grid.found < grid.n * grid.n * 0.8) continue;
-        const checked = checkEdges(whiteness, grid, n, blobs);
-        if (checked && (!best || checked.found / checked.n ** 2 > best.found / best.n ** 2)) best = checked;
-    }
-    return best;
-}
-
-// Divide each pixel by the brightest thing near it, so that dice in shadow come out as bright as the rest.
-// Changes the image in place. reach is how far away "near" is, in pixels.
-function evenOutLight(image, reach) {
-    // The light changes slowly across the image, so a small copy is good enough and much faster
-    const SHRINK = 8;
-    const size = Math.round(reach / SHRINK) | 1; // must be odd
-    const kernel = cv.Mat.ones(size, size, cv.CV_8U);
-    const light = new cv.Mat();
-    cv.resize(image, light, new cv.Size(Math.round(image.cols / SHRINK), Math.round(image.rows / SHRINK)), 0, 0, cv.INTER_AREA);
-    cv.dilate(light, light, kernel);
-    cv.GaussianBlur(light, light, new cv.Size(size, size), 0);
-    cv.resize(light, light, new cv.Size(image.cols, image.rows));
-    cv.divide(image, light, image, 255);
-    kernel.delete();
-    light.delete();
-}
-
-// Dice are white and trays are colourful, so the darkest of R, G and B separates them better than
-// brightness does: orange is bright, but has almost no blue in it. The caller must delete the result.
-function getWhiteness(src) {
-    const channels = new cv.MatVector();
-    cv.split(src, channels);
-    const [r, g, b] = [channels.get(0), channels.get(1), channels.get(2)];
-    const whiteness = new cv.Mat();
-    cv.min(r, g, whiteness);
-    cv.min(whiteness, b, whiteness);
-    [r, g, b, channels].forEach(mat => mat.delete());
-
-    evenOutLight(whiteness, Math.min(src.cols, src.rows) * 0.16);
-    return whiteness;
-}
-
-// Returns [{x, y, size, score, threshold}] for everything that looks like a die.
-// No single threshold suits every die, so the same die can turn up once for each of them.
-function findBlobs(whiteness, thresholds, tilted) {
-    const shortSide = Math.min(whiteness.cols, whiteness.rows);
-    const minSize = shortSide * (tilted ? 0.02 : 0.04);
-    const maxSize = shortSide * 0.25;
-    const maxStretch = tilted ? 3.5 : 1.7;
-    const kernelSize = Math.max(3, Math.round(shortSide / 120));
-    const kernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(kernelSize, kernelSize));
-    const thresh = new cv.Mat();
-    const contours = new cv.MatVector();
-    const hierarchy = new cv.Mat();
-    const hull = new cv.Mat();
-    const blobs = [];
-    for (const threshold of thresholds) {
-        cv.threshold(whiteness, thresh, threshold, 255, cv.THRESH_BINARY);
-        cv.morphologyEx(thresh, thresh, cv.MORPH_OPEN, kernel); // separate dice that just touch
-        cv.findContours(thresh, contours, hierarchy, cv.RETR_CCOMP, cv.CHAIN_APPROX_SIMPLE);
-        for (let i = 0; i < contours.size(); i++) {
-            if (hierarchy.data32S[i * 4 + 3] !== -1) continue; // a hole, e.g. a letter
-            const contour = contours.get(i);
-            const rect = cv.minAreaRect(contour);
-            const area = cv.contourArea(contour);
-            cv.convexHull(contour, hull);
-            const hullArea = cv.contourArea(hull);
-            contour.delete();
-            const { width, height } = rect.size;
-            const short = Math.min(width, height);
-            const long = Math.max(width, height);
-            if (short < minSize || long > maxSize || long > short * maxStretch) continue;
-            const fill = area / (width * height);
-            if (tilted) {
-                // Letters reach the edges of a squashed die and take bites out of it, so go by its outline
-                if (area < hullArea * 0.35 || hullArea < width * height * 0.6) continue;
-            } else if (fill < 0.72) continue;
-            blobs.push({
-                x: rect.center.x,
-                y: rect.center.y,
-                size: Math.sqrt(width * height),
-                score: fill * short / long,
-                threshold,
-            });
+// Returns [{x, y, size}] for the top of each die in src, an RGBA cv.Mat
+async function findDice(src) {
+    // The network works on half-size images, and needs sides that divide by 16
+    const width = Math.round(src.cols / 32) * 16;
+    const height = Math.round(src.rows / 32) * 16;
+    const small = new cv.Mat();
+    cv.resize(src, small, new cv.Size(width, height), 0, 0, cv.INTER_AREA);
+    const pixels = small.data;
+    const count = width * height;
+    // All of the red, then all of the green, then all of the blue
+    const input = new Float32Array(3 * count);
+    for (let channel = 0; channel < 3; channel++) {
+        for (let i = 0; i < count; i++) {
+            input[channel * count + i] = pixels[i * 4 + channel] / 255;
         }
     }
-    [kernel, thresh, contours, hierarchy, hull].forEach(mat => mat.delete());
-    return blobs;
-}
+    small.delete();
+    const scaleX = src.cols / (width / 2);
+    const scaleY = src.rows / (height / 2);
+    const { output } = await finderSession.run({ input: new ort.Tensor('float32', input, [1, 3, height, width]) });
+    const dice = findPeaks(output.data, width / 2, height / 2)
+        .map(({ x, y }) => ({ x: x * scaleX, y: y * scaleY }));
 
-// Where several blobs are the same die, keep the squarest
-function keepBest(blobs) {
-    const dice = [];
-    for (const blob of [...blobs].sort((a, b) => b.score - a.score)) {
-        if (dice.every(die => distance(die, blob) > Math.max(die.size, blob.size) * 0.5)) {
-            dice.push(blob);
-        }
+    // fitGrid needs to know roughly how big each die is. The gap to the second nearest is a good guess.
+    for (const die of dice) {
+        const gaps = dice.filter(other => other !== die).map(other => distance(die, other)).sort((a, b) => a - b);
+        die.size = (gaps[1] || gaps[0] || 0) * 0.8;
     }
     return dice;
+}
+
+// Returns [{x, y}] for each place in the map that's higher than everything next to it
+function findPeaks(map, width, height) {
+    const peaks = [];
+    for (let row = 1; row < height - 1; row++) {
+        for (let col = 1; col < width - 1; col++) {
+            const value = map[row * width + col];
+            if (value < DIE_SURE) continue;
+            let isPeak = true;
+            let total = 0;
+            let x = 0;
+            let y = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    const other = map[(row + dy) * width + col + dx];
+                    // If two next to each other are equal, only the first counts
+                    const isEarlier = dy < 0 || (dy === 0 && dx < 0);
+                    if (other > value || (other === value && isEarlier)) isPeak = false;
+                    total += other;
+                    x += other * dx;
+                    y += other * dy;
+                }
+            }
+            // The average of the values around it says where between the pixels it is
+            if (isPeak) peaks.push({ x: col + 0.5 + x / total, y: row + 0.5 + y / total });
+        }
+    }
+    return peaks;
 }
 
 function distance(a, b) {
@@ -204,16 +153,6 @@ function bestWindow(cells, n) {
     return best;
 }
 
-// Does the camera seem to be looking at the board from an angle, so that it's squashed in one direction?
-function isTilted({ n, transform }) {
-    const middle = gridToImage(transform, n / 2, n / 2);
-    const right = gridToImage(transform, n / 2 + 1, n / 2);
-    const down = gridToImage(transform, n / 2, n / 2 + 1);
-    const [a, b, c, d] = [right.x - middle.x, right.y - middle.y, down.x - middle.x, down.y - middle.y];
-    // 1 if the squares are still square, and less the more they're squashed
-    return 2 * Math.abs(a * d - b * c) / (a * a + b * b + c * c + d * d) < 0.9;
-}
-
 // Returns {n, found, transform} or null, like findBoard
 function fitGrid(dice, n = null) {
     let best = [];
@@ -257,72 +196,6 @@ function fitGrid(dice, n = null) {
     return null;
 }
 
-// Places around the edge of a die's top, where letters don't reach
-const RIM = [[0.25, 0.25], [0.5, 0.18], [0.75, 0.25], [0.18, 0.5], [0.82, 0.5], [0.25, 0.75], [0.5, 0.82], [0.75, 0.75]];
-
-// How many of those places are white in this cell?
-function countWhite(whiteness, transform, col, row) {
-    return RIM.filter(([dx, dy]) => {
-        const { x, y } = gridToImage(transform, col + dx, row + dy);
-        if (x < 0 || y < 0 || x >= whiteness.cols || y >= whiteness.rows) return false;
-        return whiteness.ucharPtr(Math.floor(y), Math.floor(x))[0] > 130;
-    }).length;
-}
-
-// A grid can have missed a row, or have the fronts of the nearest dice as an extra one. So look at the cells
-// around it, and move or grow it until there are no more dice past its edges.
-// Returns the grid, a better one, or null if it's not clear.
-function checkEdges(whiteness, grid, n, blobs) {
-    const white = {};
-    for (let col = -2; col < grid.n + 2; col++) {
-        for (let row = -2; row < grid.n + 2; row++) {
-            white[`${col},${row}`] = countWhite(whiteness, grid.transform, col, row);
-        }
-    }
-    const countDice = (size, atLeast, cell) => {
-        let count = 0;
-        for (let i = 0; i < size; i++) count += white[cell(i).join()] >= atLeast ? 1 : 0;
-        return count;
-    };
-    // Past the edge nearest to the camera there can be fronts of dice, so white there means nothing
-    const isNear = (dc, dr) => {
-        const middle = gridToImage(grid.transform, grid.n / 2, grid.n / 2);
-        const edge = gridToImage(grid.transform, grid.n / 2 + dc, grid.n / 2 + dr);
-        return edge.y - middle.y > Math.hypot(edge.x - middle.x, edge.y - middle.y) * 0.4;
-    };
-    const near = { left: isNear(-1, 0), right: isNear(1, 0), top: isNear(0, -1), bottom: isNear(0, 1) };
-
-    const options = [];
-    for (const size of n ? [n] : [4, 5]) {
-        for (let left = -1; left + size <= grid.n + 1; left++) {
-            for (let top = -1; top + size <= grid.n + 1; top++) {
-                const past = (edge, cell) => !near[edge] && countDice(size, 7, cell) >= size * 0.5;
-                if (past('left', i => [left - 1, top + i]) || past('right', i => [left + size, top + i])) continue;
-                if (past('top', i => [left + i, top - 1]) || past('bottom', i => [left + i, top + size])) continue;
-                let count = 0;
-                for (let row = 0; row < size; row++) count += countDice(size, 5, i => [left + i, top + row]);
-                if (count >= size * size * 0.85) options.push({ size, left, top });
-            }
-        }
-    }
-    if (options.length !== 1) return null;
-    const { size, left, top } = options[0];
-    if (size === grid.n && left === 0 && top === 0) return grid;
-
-    // Fit it again, using the blobs nearest to where the dice should be
-    const cells = [];
-    for (let row = 0; row < size; row++) {
-        for (let col = 0; col < size; col++) {
-            const middle = gridToImage(grid.transform, left + col + 0.5, top + row + 0.5);
-            const next = gridToImage(grid.transform, left + col + 0.5, top + row + 1.5);
-            const blob = nearest(blobs, middle.x, middle.y, distance(middle, next) * 0.4);
-            if (blob) cells.push({ col, row, x: blob.x, y: blob.y });
-        }
-    }
-    const transform = cells.length >= size * size * 0.65 && findTransform(cells);
-    return transform ? { n: size, found: cells.length, transform } : null;
-}
-
 function findTransform(cells) {
     const from = cv.matFromArray(cells.length, 1, cv.CV_32FC2, cells.flatMap(c => [c.col + 0.5, c.row + 0.5]));
     const to = cv.matFromArray(cells.length, 1, cv.CV_32FC2, cells.flatMap(c => [c.x, c.y]));
@@ -360,4 +233,9 @@ function straightenBoard(src, grid, cellSize) {
     cv.warpPerspective(src, board, matrix, new cv.Size(side, side));
     [from, to, matrix].forEach(mat => mat.delete());
     return board;
+}
+
+// So that the tests can use this from Node
+if (typeof module !== 'undefined') {
+    module.exports = { findPeaks, walkGrid, bestWindow };
 }

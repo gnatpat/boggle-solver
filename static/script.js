@@ -100,7 +100,7 @@ async function scanLoop(id) {
     const frame = document.createElement('canvas');
     while (id === scanId) {
         await nextFrame();
-        if (id !== scanId || !video.videoWidth || !window.cv || !cv.Mat || !inferenceSession) continue;
+        if (id !== scanId || !video.videoWidth || !window.cv || !cv.Mat || !finderSession || !inferenceSession) continue;
         try {
             await scanFrame(id, video, frame);
         } catch (error) {
@@ -121,10 +121,14 @@ async function scanFrame(id, video, frame) {
     let grid = null;
     let board = null;
     try {
-        grid = findBoard(src, getChosenSize());
+        grid = await findBoard(src, getChosenSize());
         if (grid) board = straightenBoard(src, grid, CELL_SIZE);
     } finally {
         src.delete();
+    }
+    if (id !== scanId) { // stopped while we were looking
+        if (board) board.delete();
+        return;
     }
     lastFrame = frame;
     lastGrid = grid;
@@ -995,6 +999,7 @@ window.onload = async function () {
     document.querySelector('#keyboard-backdrop').addEventListener('click', hideKeyboard);
 
     resetTimer();
+    await loadFinder();
     await loadReader();
     await loadTrieMetadata();
     await loadInitialTrie();

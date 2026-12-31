@@ -14,7 +14,7 @@ function drawShape(ctx, points, color) {
     ctx.stroke();
 }
 
-function processImage(image, width, height) {
+async function processImage(image, width, height) {
     const scale = SHORT_SIDE / Math.min(width, height);
     view.width = Math.round(width * scale);
     view.height = Math.round(height * scale);
@@ -23,7 +23,7 @@ function processImage(image, width, height) {
 
     const started = performance.now();
     const src = cv.imread(view);
-    const grid = findBoard(src, parseInt(document.querySelector('#size').value) || null);
+    const grid = await findBoard(src, parseInt(document.querySelector('#size').value) || null);
     const time = Math.round(performance.now() - started);
 
     if (grid) {
@@ -46,10 +46,10 @@ function processImage(image, width, height) {
     return grid;
 }
 
-function processFrame() {
+async function processFrame() {
     if (!video.srcObject) return;
     if (video.videoWidth) {
-        const grid = processImage(video, video.videoWidth, video.videoHeight);
+        const grid = await processImage(video, video.videoWidth, video.videoHeight);
         recentFrames = [...recentFrames, Boolean(grid)].slice(-30);
         const found = recentFrames.filter(Boolean).length;
         statusText.textContent += ` | found in ${found} of last ${recentFrames.length} frames`;
@@ -76,8 +76,7 @@ document.querySelector('#save').onclick = () => {
     frame.width = video.videoWidth;
     frame.height = video.videoHeight;
     frame.getContext('2d').drawImage(video, 0, 0);
-    const grid = processImage(frame, frame.width, frame.height);
-    const result = grid ? `${grid.n}x${grid.n}-found-${grid.found}` : 'no-board';
+    const result = statusText.textContent.startsWith('No board') ? 'no-board' : 'found';
     frame.toBlob(blob => {
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
@@ -101,8 +100,9 @@ document.querySelector('#photo').onchange = async event => {
 };
 
 let cvReady = false;
+loadFinder();
 const waitForCv = setInterval(() => {
-    if (window.cv && cv.Mat) {
+    if (window.cv && cv.Mat && finderSession) {
         clearInterval(waitForCv);
         cvReady = true;
         statusText.textContent = 'Ready';
