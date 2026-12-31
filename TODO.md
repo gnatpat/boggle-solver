@@ -24,7 +24,6 @@ right to 158, but hardly changed photos from above. So the app now asks for a bi
 
 ## Small things
 
-- Try the mini 3D board on an iPhone. It's only been tested in Chrome.
 - Remove `static/detect-test.html` and `static/detect-test.js` once Big Boggle has been tried with glare and from
   a low angle.
 - Choose a licence. The app says that it's open source, but there isn't one.

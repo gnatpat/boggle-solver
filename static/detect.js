@@ -10,6 +10,7 @@ const NEAREST = 10;   // how many of the nearest dice to try as neighbours
 let finderSession = null;
 
 async function loadFinder() {
+    ort.env.wasm.proxy = true; // run the networks in the background, so that the page can keep moving. Set before the first one loads
     const response = await fetch('dice_finder.onnx', { cache: 'no-cache' }); // ask whether it has changed
     finderSession = await ort.InferenceSession.create(await response.arrayBuffer());
 }

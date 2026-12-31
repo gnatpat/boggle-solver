@@ -84,6 +84,11 @@ body {
     grid-area: 1 / 1;
 }
 
+/* Keeps the letters on top of the tray while it fades */
+#boggle-board {
+    position: relative;
+}
+
 /* The mini board. It hangs into the space beside the picture, if there is any, but stays on the screen */
 #board-holder.mini {
     --size: min(42vw, 11rem, 32vh);

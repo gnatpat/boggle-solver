@@ -6,8 +6,9 @@ const HINT_AFTER = 2000;  // ms of looking at a board before pointing out the di
 const CAMERA_WAIT = 3000;  // ms to wait for a picture before opening the camera again
 const CAMERA_ATTEMPTS = 3;
 const TURN_TIME = 500;     // ms for the letters to swing round by a quarter turn
-const GLIDE_TIME = 100;    // ms, roughly, for the mini board to catch up with the real one
+const GLIDE_TIME = 150;    // ms, roughly, for the mini board to catch up with the real one
 const SETTLE_TIME = 400;   // ms for the mini board to become the normal one
+const TRAY_TIME = 900;     // ms for the orange tray to stay and then fade, after that
 const SLICES = 12;         // in the sides of the dice on the mini board
 const DATA_COLLECTION = false;
 let predictions = [];
@@ -289,7 +290,7 @@ function settleBoard() {
     getLayers().forEach(({ element }) => { element.style.transform = ''; });
     updateFontSizes();
     if (!pose || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        removeSlices();
+        fadeTray();
         return;
     }
 
@@ -303,11 +304,19 @@ function settleBoard() {
             { transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${scale}) ${poseTransform(pose, width, heights[i] / scale)}` },
             { transform: `translate(0px, 0px) scale(1) ${poseTransform(flat, width, 0)}` },
         ], options);
-        if (element === board) animation.onfinish = animation.oncancel = removeSlices;
+        if (element === board) animation.onfinish = animation.oncancel = fadeTray;
     });
     board.querySelectorAll('.tile-text').forEach(text => {
         text.animate([{ transform: `rotate(${-pose.spin}deg)` }, { transform: 'rotate(0deg)' }], options);
     });
+}
+
+// Leave the tray under the letters for a moment, and then fade it out
+function fadeTray() {
+    const tray = document.querySelector('.board-slice.tray');
+    document.querySelectorAll('.board-slice:not(.tray)').forEach(slice => slice.remove());
+    if (!tray) return;
+    tray.animate([{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], TRAY_TIME).onfinish = () => tray.remove();
 }
 
 // Show the letters so far on the mini board
@@ -446,6 +455,7 @@ function turnLetters(turns) {
         drawMini();
         return;
     }
+    removeSlices(); // the tray, if it's still fading
     swingLetters(angle - (turns === 3 ? -1 : turns) * 90); // three turns clockwise is quicker the other way
 }
 
